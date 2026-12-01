@@ -202,6 +202,7 @@ void LibraryListActivity::refreshOverlap() {
 
 void LibraryListActivity::openSelectedBook(const int entry) {
   std::string path;
+  uint32_t fileSize = 0;
   {
     // The render task reads the same seekable CLIX handle. Serialize the
     // complete ordinal/record/path transaction, not just individual reads.
@@ -223,31 +224,88 @@ void LibraryListActivity::openSelectedBook(const int entry) {
         GUI.drawPopup(renderer, "Könyv megnyitása sikertelen");
         return;
       }
+      fileSize = record.fileSize;
     }
   }
-  openBookByPath(path);
+  openBookByPath(path, fileSize);
 }
 
 // Shared by row activation and the options menu: the reader screen this opens
 // has its own surfaces; a lingering tap flash would gray an unrelated element
 // there. The index handle is released first — on hardware only one reader can
 // hold a file open at a time, and the reader is about to open files of its own.
-void LibraryListActivity::openBookByPath(const std::string& path) {
+void LibraryListActivity::openBookByPath(const std::string& path, uint32_t fileSize) {
+  std::string resolved = path;
   {
     RenderLock lock(*this);
     app.clearTapFlash();
     index.close();
     if (path.empty() || !Storage.exists(path.c_str())) {
-      LOG_ERR("LIB", "book path missing: %s", path.c_str());
-      if (!index.open(library::libraryIndexPath())) LOG_ERR("LIB", "cannot reopen library index");
-      GUI.drawPopup(renderer, "A könyvfájl nem található");
-      return;
+      LOG_INF("LIB", "stale book path: %s", path.c_str());
+      if (path.empty()) {
+        if (!index.open(library::libraryIndexPath())) LOG_ERR("LIB", "cannot reopen library index");
+        return;
+      }
+      // Options-menu and pinned rows may not carry the old record size.
+      // Recover it from the old index before replacing that index.
+      if (fileSize == 0 && index.open(library::libraryIndexPath())) {
+        const auto hash = library::clixPathHash(path.data(), path.size());
+        for (uint16_t i = 0; i < index.bookCount(); ++i) {
+          library::ClixRecord record{};
+          uint64_t storedHash = 0;
+          std::string oldPath;
+          if (!index.readRecord(i, record)) break;
+          if (index.readPathHash(record, storedHash) && storedHash == hash &&
+              index.readPath(record, oldPath) && oldPath == path) {
+            fileSize = record.fileSize;
+            break;
+          }
+        }
+      }
+      index.close();
+      GUI.drawPopup(renderer, tr(STR_LIBRARY_REBUILDING));
+      const bool rebuilt = rebuildIndex();
+      if (RECENT_BOOKS.pruneMissing()) RECENT_BOOKS.saveToFile();
+      const bool reopened = index.open(library::libraryIndexPath());
+      degraded = reopened && index.ranksDegraded();
+      resolved.clear();
+      // Require exactly one matching basename and byte size. Never guess
+      // between copies or renamed files; leave the refreshed shelf usable.
+      if (rebuilt && reopened && fileSize != 0) {
+        const auto slash = path.find_last_of('/');
+        const std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+        unsigned matches = 0;
+        bool scanOk = true;
+        for (uint16_t i = 0; i < index.bookCount(); ++i) {
+          library::ClixRecord record{};
+          if (!index.readRecord(i, record)) { scanOk = false; break; }
+          if (record.fileSize != fileSize || record.nameLen != name.size()) continue;
+          std::string candidateName;
+          if (!index.readName(record, candidateName)) { scanOk = false; break; }
+          if (candidateName != name) continue;
+          if (++matches > 1) break;
+          if (!index.readPath(record, resolved)) { scanOk = false; break; }
+        }
+        if (!scanOk || matches != 1 || index.ioFailed()) resolved.clear();
+      }
+      groupsCollapsed = false;
+      groupCount = 0;
+      resetAfterRebuild();
+      index.close();
+      if (resolved.empty() || !Storage.exists(resolved.c_str())) {
+        if (!index.open(library::libraryIndexPath())) LOG_ERR("LIB", "cannot reopen library index");
+        GUI.drawPopup(renderer, I18N.getLanguage() == Language::HU ?
+            "A könyvfájl nem található" : "Book file not found");
+        requestUpdate();
+        return;
+      }
+      LOG_INF("LIB", "relocated book: %s -> %s", path.c_str(), resolved.c_str());
     }
-    LOG_INF("LIB", "opening book: %s (free=%u max=%u)", path.c_str(),
+    LOG_INF("LIB", "opening book: %s (free=%u max=%u)", resolved.c_str(),
             (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
   }
   // Match FileBrowserActivity: never launch a reader under the render lock.
-  onSelectBook(path);
+  onSelectBook(resolved);
 }
 
 void LibraryListActivity::openBookInfo(const std::string& path, const bool metadata) {
