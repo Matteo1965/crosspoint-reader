@@ -33,7 +33,11 @@ namespace {
 
 std::string getCachePath(const std::string& imagePath, int width, int height) {
   // Different CSS sizes of the same source must not overwrite one another.
-  return imagePath + "_" + std::to_string(width) + "x" + std::to_string(height) + ".pxc";
+  const auto dot = imagePath.find_last_of('.');
+  std::string ext = dot == std::string::npos ? "" : imagePath.substr(dot);
+  for (auto& c : ext) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+  const bool jpeg = ext == ".jpg" || ext == ".jpeg";
+  return imagePath + (jpeg ? "_j165_" : "_") + std::to_string(width) + "x" + std::to_string(height) + ".pxc";
 }
 
 bool readValidCacheHeader(HalFile& cacheFile, const int expectedWidth, const int expectedHeight, uint16_t& cachedWidth,

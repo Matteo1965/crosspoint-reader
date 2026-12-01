@@ -3,6 +3,8 @@
 #include <HalDisplay.h>
 #include <HalStorage.h>
 #include <JPEGDEC.h>
+#include <ProgressiveJpeg.h>
+#include <algorithm>
 #include <Logging.h>
 #include <Memory.h>
 #include <freertos/FreeRTOS.h>
@@ -542,12 +544,20 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
   const bool progressiveDecode = (jpeg->getJPEGType() == JPEG_MODE_PROGRESSIVE);
   // JPEGDEC forces progressive streams to JPEG_SCALE_EIGHTH in DecodeJPEG,
   // so callback coordinates and MCU buffering must use the reduced decode grid.
-  const int decodedSrcWidth = progressiveDecode ? ((srcWidth + 7) >> 3) : srcWidth;
-  const int decodedSrcHeight = progressiveDecode ? ((srcHeight + 7) >> 3) : srcHeight;
+  auto fullPixels = progressiveDecode ? ProgressiveJpeg::decode(jpegFile, srcWidth, srcHeight)
+                                      : ProgressiveJpeg::Pixels{};
+  // The full decoder uses the caller's file; reopen JPEGDEC after a failed attempt.
+  if (progressiveDecode && !fullPixels) {
+    jpeg->close();
+    rc = jpeg->open("", bmpJpegOpen, bmpJpegClose, bmpJpegRead, bmpJpegSeek, bmpDrawCallback);
+    if (rc != 1) return false;
+  }
+  const int decodedSrcWidth = progressiveDecode && !fullPixels ? ((srcWidth + 7) >> 3) : srcWidth;
+  const int decodedSrcHeight = progressiveDecode && !fullPixels ? ((srcHeight + 7) >> 3) : srcHeight;
 
   LOG_DBG("JPG", "JPEG dimensions: %dx%d", srcWidth, srcHeight);
-  if (progressiveDecode) {
-    LOG_DBG("JPG", "Progressive JPEG decode uses 1/8 source: %dx%d", decodedSrcWidth, decodedSrcHeight);
+  if (progressiveDecode && !fullPixels) {
+    LOG_DBG("JPG", "Progressive JPEG fallback uses 1/8 source: %dx%d", decodedSrcWidth, decodedSrcHeight);
   }
 
   constexpr int MAX_IMAGE_WIDTH = 2048;
@@ -698,7 +708,23 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
   jpeg->setPixelType(EIGHT_BIT_GRAYSCALE);
   jpeg->setUserPointer(&ctx);
 
-  rc = jpeg->decode(0, 0, 0);
+  if (fullPixels) {
+    // Reuse the established row scaling/dithering path with full-resolution data.
+    rc = 1;
+    for (int y = 0; y < srcHeight && rc == 1; y += MAX_MCU_HEIGHT) {
+      JPEGDRAW draw{};
+      draw.x = 0;
+      draw.y = y;
+      draw.iWidth = srcWidth;
+      draw.iWidthUsed = srcWidth;
+      draw.iHeight = std::min(MAX_MCU_HEIGHT, srcHeight - y);
+      draw.pPixels = reinterpret_cast<uint16_t*>(fullPixels.get() + static_cast<size_t>(y) * srcWidth);
+      draw.pUser = &ctx;
+      rc = bmpDrawCallback(&draw);
+    }
+  } else {
+    rc = jpeg->decode(0, 0, 0);
+  }
 
   if (rc == 1 && ctx.smoothUpscale && !ctx.error) {
     finishSmoothUpscale(&ctx);
