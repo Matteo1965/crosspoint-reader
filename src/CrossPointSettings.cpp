@@ -268,11 +268,20 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
     sleepTimeoutMinutes = sleepTimeoutEnumToMinutes(legacyValue);
     needsResave = true;
   }
-  // "lineSpacing" saves predate the 1.0 option: Tight/Normal/Wide/Extra Wide (0..3) become 1.1..1.45.
-  if (doc["lineHeight"].isNull() && doc["lineSpacing"].is<uint8_t>()) {
-    const int legacyValue = doc["lineSpacing"].as<uint8_t>();
-    lineSpacing = legacyValue + 1 < LINE_COMPRESSION_COUNT ? static_cast<uint8_t>(legacyValue + 1) : LINE_SPACING_120;
-    needsResave = true;
+  // Preserve existing explicit spacing choices across the HU preset change.
+  // The new JSON key prevents remapping a setting on every boot.
+  if (doc["lineHeightHu"].isNull()) {
+    constexpr uint8_t oldHeight[] = {LINE_SPACING_100, LINE_SPACING_110, LINE_SPACING_120,
+                                     LINE_SPACING_130, LINE_SPACING_140, LINE_SPACING_150, LINE_SPACING_150};
+    if (doc["lineHeight"].is<uint8_t>()) {
+      const auto old = doc["lineHeight"].as<uint8_t>();
+      lineSpacing = old < sizeof(oldHeight) ? oldHeight[old] : LINE_SPACING_125;
+      needsResave = true;
+    } else if (doc["lineSpacing"].is<uint8_t>()) {
+      const auto old = doc["lineSpacing"].as<uint8_t>();
+      lineSpacing = old < 4 ? oldHeight[old + 1] : LINE_SPACING_125;
+      needsResave = true;
+    }
   }
   // Front button remap — managed by RemapFrontButtons sub-activity, not in SettingsList.
   frontButtonBack = clamp(doc["frontButtonBack"] | (uint8_t)FRONT_HW_BACK, FRONT_BUTTON_HARDWARE_COUNT, FRONT_HW_BACK);
@@ -419,7 +428,7 @@ ReaderRenderSpec CrossPointSettings::readerRenderSpec(const uint16_t viewportWid
 }
 
 float CrossPointSettings::getReaderLineCompression() const {
-  return LINE_SPACING_MULTIPLIERS[lineSpacing < LINE_COMPRESSION_COUNT ? lineSpacing : LINE_SPACING_120];
+  return LINE_SPACING_MULTIPLIERS[lineSpacing < LINE_COMPRESSION_COUNT ? lineSpacing : LINE_SPACING_125];
 }
 
 unsigned long CrossPointSettings::getSleepTimeoutMs() const {

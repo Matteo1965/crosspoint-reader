@@ -125,10 +125,14 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     LINE_SPACING_100 = 0,
     LINE_SPACING_110 = 1,
     LINE_SPACING_120 = 2,
-    LINE_SPACING_130 = 3,
-    LINE_SPACING_145 = 4,
-    LINE_SPACING_160 = 5,
-    LINE_SPACING_175 = 6,
+    LINE_SPACING_125 = 3,
+    LINE_SPACING_130 = 4,
+    LINE_SPACING_140 = 5,
+    LINE_SPACING_150 = 6,
+    // Legacy aliases for source compatibility; persisted values are migrated.
+    LINE_SPACING_145 = LINE_SPACING_140,
+    LINE_SPACING_160 = LINE_SPACING_150,
+    LINE_SPACING_175 = LINE_SPACING_150,
     LINE_COMPRESSION_COUNT
   };
   enum PARAGRAPH_ALIGNMENT {
@@ -341,7 +345,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // are selectable; SdCardFontSystem::ensureLoaded() snaps this to the nearest
   // available size (and persists the snap) whenever the family changes.
   uint8_t fontPointSize = DEFAULT_FONT_POINT_SIZE;
-  uint8_t lineSpacing = LINE_SPACING_120;
+  uint8_t lineSpacing = LINE_SPACING_125;
   uint8_t paragraphAlignment = JUSTIFIED;
   // Auto-sleep timeout setting (default 10 minutes). Legacy sleepTimeout enum values are migration-only.
   uint8_t sleepTimeoutMinutes = 10;
