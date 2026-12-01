@@ -2300,3 +2300,33 @@ TEST(TextDecorationPosition, UnderlineStaysBelowBaseline) {
     EXPECT_EQ(renderer.lastLineY, 34);
   });
 }
+
+TEST(TextSpacingLayout, HungarianFixedDialogueGapIsIndependentOfSourceWhitespace) {
+  GfxRenderer renderer;
+  for (bool hyphenation : {false, true}) {
+    for (uint8_t percent : {50, 100, 150}) {
+      for (int source : {0, 1, 2}) {
+        BlockStyle style;
+        style.alignment = CssTextAlign::Left;
+        style.textIndentDefined = true;
+        ParsedText text(hyphenation, false, false, style, 0, true);
+        if (source == 2) {
+          text.addWord("–Nem", EpdFontFamily::REGULAR);
+        } else {
+          text.addWord("–", EpdFontFamily::REGULAR);
+          if (source == 1) text.addWord(" ", EpdFontFamily::REGULAR, false, true, 1);
+          text.addWord("Nem", EpdFontFamily::REGULAR, false, source == 1, 2);
+        }
+        unsigned lines = 0;
+        text.layoutAndExtractLines(renderer, 0, 200, [&](std::unique_ptr<TextBlock> line, auto) {
+          ++lines;
+          ASSERT_EQ(line->wordCount(), 2);
+          EXPECT_EQ(line->wordXpos(1) - line->wordXpos(0),
+                    renderer.getTextAdvanceX(0, "–", EpdFontFamily::REGULAR) +
+                    renderer.getSpaceWidth(0, EpdFontFamily::REGULAR));
+        }, true, 0, percent);
+        EXPECT_EQ(lines, 1u);
+      }
+    }
+  }
+}

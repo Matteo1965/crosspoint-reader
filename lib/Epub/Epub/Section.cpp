@@ -85,7 +85,8 @@ namespace {
 // v79: Hungarian hyphenation threshold + embedded soft-hyphen setting in the cache header.
 // v81 (HU): TrueType advances defer rounding until pixel placement.
 // v82 (HU): numeral compound hyphenation corrections.
-constexpr uint8_t SECTION_FILE_VERSION = 82;
+// v83 (HU): fixed dialogue spacing normalization.
+constexpr uint8_t SECTION_FILE_VERSION = 83;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects

@@ -472,7 +472,7 @@ bool ParsedText::storeWord(const std::string_view text, WordStore::StoredWord& o
 }
 
 bool ParsedText::isFixedDialogueBoundary(const size_t boundary) const {
-  if (!fixedDialogueSpacing || boundary != 1 || words.empty()) return false;
+  if (!fixedDialogueSpacing || paragraphStartEmitted || boundary != 1 || words.empty()) return false;
   return isStandaloneDialogueDash(wordAt(0));
 }
 
@@ -481,9 +481,13 @@ void ParsedText::addWord(std::string word, const EpdFontFamily::Style fontStyle,
                          const uint8_t sizeSlot, const bool noSpaceBefore) {
   if (word.empty()) return;
 
+  // NBSP/NNBSP arrives as an attached ASCII-space token. At a dialogue
+  // start the boundary supplies the gap; a separate token would double it.
+  if (attachToPrevious && word == " " && isFixedDialogueBoundary(words.size())) return;
+
   // Hungarian Edition dialogue normalization: a standalone ASCII '-' at the
   // beginning of a paragraph is treated as an en dash for fixed dialogue spacing.
-  if (fixedDialogueSpacing && words.empty() && !attachToPrevious && word == "-") {
+  if (fixedDialogueSpacing && !paragraphStartEmitted && words.empty() && !attachToPrevious && word == "-") {
     word = "\xE2\x80\x93";
   }
 
@@ -546,7 +550,7 @@ void ParsedText::addWord(std::string word, const EpdFontFamily::Style fontStyle,
   bool effectiveNoSpaceBefore = noSpaceBefore;
   // A paragraph-leading dialogue marker keeps one natural-width gap that is
   // unbreakable and is excluded from justification stretching.
-  if (fixedDialogueSpacing && !attachToPrevious && isFixedDialogueBoundary(words.size())) {
+  if (isFixedDialogueBoundary(words.size())) {
     effectiveAttachToPrevious = true;
     effectiveNoSpaceBefore = false;
   }
@@ -561,6 +565,11 @@ void ParsedText::addWord(std::string word, const EpdFontFamily::Style fontStyle,
              CjkBreaks::hasBreakOpportunityBetween(lastCodepoint(wordStore.view(words.back())), firstCodepoint(word))) {
     effectiveAttachToPrevious = false;
     effectiveNoSpaceBefore = true;
+  }
+  // Inline-style and explicit-hyphen handling must not make this gap breakable.
+  if (isFixedDialogueBoundary(words.size())) {
+    effectiveAttachToPrevious = true;
+    effectiveNoSpaceBefore = false;
   }
 
   // Bulk-reserve the per-token parallel arrays before a burst of pushes so they
@@ -626,7 +635,7 @@ void ParsedText::addWord(std::string word, const EpdFontFamily::Style fontStyle,
   }
 
   // Repair a missing source space after a paragraph-leading en/em dash.
-  if (fixedDialogueSpacing && words.empty() && !attachToPrevious &&
+  if (fixedDialogueSpacing && !paragraphStartEmitted && words.empty() && !attachToPrevious &&
       (!this->focusReadingEnabled || (baseStyle & EpdFontFamily::BOLD) != 0)) {
     const auto* begin = reinterpret_cast<const unsigned char*>(word.c_str());
     const auto* afterDash = begin;
@@ -682,6 +691,10 @@ void ParsedText::addWord(std::string word, const EpdFontFamily::Style fontStyle,
   // Lambda helper to process and push individual sub-segments of the string
   // Use std::string_view to avoid heap allocations when slicing
   auto processSegment = [&](std::string_view segment, bool isWord, bool attach, bool noSpaceBefore) {
+    if (isFixedDialogueBoundary(words.size())) {
+      attach = true;
+      noSpaceBefore = false;
+    }
     const unsigned char* wordBegin = reinterpret_cast<const unsigned char*>(word.data());
     const unsigned char* segmentBegin = reinterpret_cast<const unsigned char*>(segment.data());
     uint32_t segmentLength = 0;
@@ -1205,8 +1218,7 @@ std::vector<size_t> ParsedText::computeLineBreaks(const GfxRenderer& renderer, c
       int gap = 0;
       if (j > static_cast<size_t>(i) && continuesVec[j]) {
         if (isFixedDialogueBoundary(j)) {
-          gap = renderer.getSpaceAdvance(fontId, lastCodepoint(wordAt(0)), firstCodepoint(wordAt(1)),
-                                         getWordStyleAt(0));
+          gap = renderer.getSpaceWidth(wordFontId(0, fontId), getWordStyleAt(0));
         } else {
           // Attached and breakable-attached boundaries both use kerning when kept on one line.
           gap = renderer.getKerning(fontId, lastCodepoint(wordAt(j - 1)), firstCodepoint(wordAt(j)),
@@ -1323,8 +1335,7 @@ std::vector<size_t> ParsedText::computeHyphenatedLineBreaks(const GfxRenderer& r
       int spacing = 0;
       if (!isFirstWord && continuesVec[currentIndex]) {
         if (isFixedDialogueBoundary(currentIndex)) {
-          spacing = renderer.getSpaceAdvance(fontId, lastCodepoint(wordAt(0)), firstCodepoint(wordAt(1)),
-                                             getWordStyleAt(0));
+          spacing = renderer.getSpaceWidth(wordFontId(0, fontId), getWordStyleAt(0));
         } else {
           // Attached and breakable-attached boundaries both use kerning when kept on one line.
           spacing =
@@ -1648,10 +1659,8 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
       actualGapCount++;
     }
     if (continuesVec[boundaryIdx]) {
-      if (fixedDialogueSpacing && lastBreakAt == 0 && wordIdx == 1 &&
-          isStandaloneDialogueDash(lineWords[0])) {
-        totalNaturalGaps += renderer.getSpaceAdvance(fontId, lastCodepoint(lineWords[0]),
-                                                     firstCodepoint(lineWords[1]), lineWordStyles[0]);
+      if (lastBreakAt == 0 && wordIdx == 1 && isFixedDialogueBoundary(1)) {
+        totalNaturalGaps += renderer.getSpaceWidth(wordFontId(0, fontId), lineWordStyles[0]);
       } else {
         totalNaturalGaps +=
             renderer.getKerning(fontId, lastCodepoint(lineWords[wordIdx - 1]), firstCodepoint(lineWords[wordIdx]),
@@ -1838,9 +1847,14 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
             reorderedContinuesScratch[wordIdx + 1]) {
           reorderedGapCount++;
         }
-        reorderedNaturalGaps += renderer.getKerning(fontId, lastCodepoint(reorderedWordsScratch[wordIdx - 1]),
-                                                    firstCodepoint(reorderedWordsScratch[wordIdx]),
-                                                    reorderedStylesScratch[wordIdx - 1], blockStyle.characterSpacing);
+        if (lastBreakAt == 0 && isFixedDialogueBoundary(1) &&
+            visualOrderScratch[wordIdx - 1] == 0 && visualOrderScratch[wordIdx] == 1) {
+          reorderedNaturalGaps += renderer.getSpaceWidth(wordFontId(0, fontId), reorderedStylesScratch[wordIdx - 1]);
+        } else {
+          reorderedNaturalGaps += renderer.getKerning(fontId, lastCodepoint(reorderedWordsScratch[wordIdx - 1]),
+                                                      firstCodepoint(reorderedWordsScratch[wordIdx]),
+                                                      reorderedStylesScratch[wordIdx - 1], blockStyle.characterSpacing);
+        }
       }
     }
 
@@ -1879,10 +1893,9 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
           wordIdx + 1 < reorderedWidthsScratch.size() && reorderedContinuesScratch[wordIdx + 1];
       if (nextIsContinuation) {
         int advance;
-        if (fixedDialogueSpacing && wordIdx == 0 && isStandaloneDialogueDash(reorderedWordsScratch[0])) {
-          advance = renderer.getSpaceAdvance(fontId, lastCodepoint(reorderedWordsScratch[0]),
-                                             firstCodepoint(reorderedWordsScratch[1]),
-                                             reorderedStylesScratch[0]);
+        if (lastBreakAt == 0 && isFixedDialogueBoundary(1) &&
+            visualOrderScratch[wordIdx] == 0 && visualOrderScratch[wordIdx + 1] == 1) {
+          advance = renderer.getSpaceWidth(wordFontId(0, fontId), reorderedStylesScratch[wordIdx]);
         } else {
           advance = renderer.getKerning(fontId, lastCodepoint(reorderedWordsScratch[wordIdx]),
                                         firstCodepoint(reorderedWordsScratch[wordIdx + 1]),
@@ -1933,10 +1946,8 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
         const bool nextIsContinuation = wordIdx + 1 < lineWordCount && continuesVec[lastBreakAt + wordIdx + 1];
         if (nextIsContinuation) {
           int advance;
-          if (fixedDialogueSpacing && lastBreakAt == 0 && wordIdx == 0 &&
-              isStandaloneDialogueDash(lineWords[0])) {
-            advance = renderer.getSpaceAdvance(fontId, lastCodepoint(lineWords[0]), firstCodepoint(lineWords[1]),
-                                               lineWordStyles[0]);
+          if (lastBreakAt == 0 && wordIdx == 0 && isFixedDialogueBoundary(1)) {
+            advance = renderer.getSpaceWidth(wordFontId(0, fontId), lineWordStyles[0]);
           } else {
             // Cross-boundary kerning for continuation words
             advance =
@@ -1981,10 +1992,8 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
         const bool nextIsContinuation = wordIdx + 1 < lineWordCount && continuesVec[lastBreakAt + wordIdx + 1];
         if (nextIsContinuation) {
           int advance = wordWidths[lastBreakAt + wordIdx] + lineLetterExtra[wordIdx];
-          if (fixedDialogueSpacing && lastBreakAt == 0 && wordIdx == 0 &&
-              isStandaloneDialogueDash(lineWords[0])) {
-            advance += renderer.getSpaceAdvance(fontId, lastCodepoint(lineWords[0]), firstCodepoint(lineWords[1]),
-                                                lineWordStyles[0]);
+          if (lastBreakAt == 0 && wordIdx == 0 && isFixedDialogueBoundary(1)) {
+            advance += renderer.getSpaceWidth(wordFontId(0, fontId), lineWordStyles[0]);
           } else {
             advance +=
                 renderer.getKerning(fontId, lastCodepoint(lineWords[wordIdx]), firstCodepoint(lineWords[wordIdx + 1]),
