@@ -200,21 +200,29 @@ void LibraryListActivity::refreshOverlap() {
   std::sort(overlapRows, overlapRows + overlapCount);
 }
 
-void LibraryListActivity::openSelectedBook() {
+void LibraryListActivity::openSelectedBook(const int entry) {
   std::string path;
-  if (selectedEntry() < pinnedCount()) {
-    const auto& books = RECENT_BOOKS.getBooks();
-    if (selectedEntry() >= static_cast<int>(books.size())) return;
-    path = books[static_cast<size_t>(selectedEntry())].path;
-  } else {
-    if (!index.isOpen()) return;
-    const uint16_t ordinal = index.ordinalForRow(sortOrder, static_cast<uint16_t>(rowFor(selectedEntry())));
-    if (ordinal == 0xFFFF) return;
-
-    library::ClixRecord record{};
-    if (!index.readRecord(ordinal, record) || !index.readPath(record, path)) {
-      LOG_ERR("LIB", "cannot resolve path for row %d", selectedEntry());
-      return;
+  {
+    // The render task reads the same seekable CLIX handle. Serialize the
+    // complete ordinal/record/path transaction, not just individual reads.
+    RenderLock lock(*this);
+    if (entry < 0 || entry >= listCount() || groupsCollapsed) return;
+    if (entry < pinnedCount()) {
+      const auto& books = RECENT_BOOKS.getBooks();
+      if (entry >= static_cast<int>(books.size())) return;
+      path = books[static_cast<size_t>(entry)].path;
+    } else {
+      if (!index.isOpen() && !index.open(library::libraryIndexPath())) {
+        LOG_ERR("LIB", "cannot reopen index for book selection");
+        return;
+      }
+      const uint16_t ordinal = index.ordinalForRow(sortOrder, static_cast<uint16_t>(rowFor(entry)));
+      library::ClixRecord record{};
+      if (ordinal == 0xFFFF || !index.readRecord(ordinal, record) || !index.readPath(record, path)) {
+        LOG_ERR("LIB", "cannot resolve path for row %d", entry);
+        GUI.drawPopup(renderer, "Könyv megnyitása sikertelen");
+        return;
+      }
     }
   }
   openBookByPath(path);
@@ -225,8 +233,20 @@ void LibraryListActivity::openSelectedBook() {
 // there. The index handle is released first — on hardware only one reader can
 // hold a file open at a time, and the reader is about to open files of its own.
 void LibraryListActivity::openBookByPath(const std::string& path) {
-  app.clearTapFlash();
-  index.close();
+  {
+    RenderLock lock(*this);
+    app.clearTapFlash();
+    index.close();
+    if (path.empty() || !Storage.exists(path.c_str())) {
+      LOG_ERR("LIB", "book path missing: %s", path.c_str());
+      if (!index.open(library::libraryIndexPath())) LOG_ERR("LIB", "cannot reopen library index");
+      GUI.drawPopup(renderer, "A könyvfájl nem található");
+      return;
+    }
+    LOG_INF("LIB", "opening book: %s (free=%u max=%u)", path.c_str(),
+            (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+  }
+  // Match FileBrowserActivity: never launch a reader under the render lock.
   onSelectBook(path);
 }
 
@@ -255,7 +275,7 @@ void LibraryListActivity::activateIndex(const int index) {
   if (groupsCollapsed) {
     expandGroup(index);
   } else {
-    openSelectedBook();
+    openSelectedBook(index);
   }
 }
 
