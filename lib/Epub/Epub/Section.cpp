@@ -575,6 +575,7 @@ bool Section::buildSomeMore(const int maxPages, bool (*yieldNow)()) {
   // pageCount stays pinned at the partial's watermark until the build passes it, which
   // would otherwise turn one "small" chunk into a blocking rebuild of the whole watermark.
   const int startCount = builtPageCount_;
+  const unsigned long chunkStart = millis();
   for (;;) {
     const auto status = build_->parser->parseStep();
     if (status == ChapterHtmlSlimParser::ParseStatus::Error) {
@@ -587,7 +588,8 @@ bool Section::buildSomeMore(const int maxPages, bool (*yieldNow)()) {
     }
     // ParseStatus::More: yield once we've laid out the requested number of pages, or as soon
     // as the caller has something more urgent to do.
-    if ((maxPages > 0 && (builtPageCount_ - startCount) >= maxPages) || (yieldNow && yieldNow())) {
+    if ((maxPages > 0 && ((builtPageCount_ - startCount) >= maxPages || millis() - chunkStart >= 100)) ||
+        (yieldNow && yieldNow())) {
       build_->bytesConsumed = build_->parser->parseBytesConsumed();
       return true;
     }
