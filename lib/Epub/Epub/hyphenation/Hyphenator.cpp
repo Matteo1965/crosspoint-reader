@@ -217,6 +217,10 @@ static constexpr HungarianCompoundStemRule kHungarianCompoundStemRules[] = {
     {U"gyors", U"szolgálat"}, {U"okos", U"szemüveg"},    {U"nyolc", U"csillag"},
     {U"arc", U"csont"},       {U"szín", U"nyom"},        {U"tánc", U"csoport"},
     {U"rossz", U"indulat"},    {U"rossz", U"íz"},
+    // Numeral compounds: n + ny is not a doubled ny grapheme.
+    {U"tizen", U"nyolc"},     {U"harminc", U"nyolc"},   {U"negyven", U"nyolc"},
+    {U"ötven", U"nyolc"},     {U"hatvan", U"nyolc"},    {U"hetven", U"nyolc"},
+    {U"nyolcvan", U"nyolc"},  {U"kilencven", U"nyolc"},
 };
 
 size_t utf32Length(const char32_t* text) {

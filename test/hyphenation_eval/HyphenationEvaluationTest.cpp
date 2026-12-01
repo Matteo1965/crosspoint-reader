@@ -255,3 +255,27 @@ TEST(HungarianHyphenation, Cphun224CompoundGuards) {
     return b.byteOffset == 3 && b.replacement == Replacement::AppendY;
   }));
 }
+
+TEST(HungarianHyphenation, NumeralCompoundNyBoundary) {
+  using Replacement = Hyphenator::Replacement;
+  struct Case { const char* word; size_t boundary; };
+  const Case cases[] = {
+      {"tizennyolc", 5}, {"Tizennyolc", 5}, {"tizennyolcadik", 5},
+      {"harmincnyolc", 7}, {"negyvennyolc", 7}, {"ötvennyolc", 6},
+      {"hatvannyolc", 6}, {"hetvennyolc", 6}, {"nyolcvannyolc", 8},
+      {"nyolcvannyolcan", 8}, {"kilencvennyolc", 9},
+  };
+  for (const auto& tc : cases) {
+    const auto breaks = Hyphenator::breakOffsetsForLanguageExtended(tc.word, false, "hu");
+    EXPECT_TRUE(std::any_of(breaks.begin(), breaks.end(), [&](const auto& b) {
+      return b.byteOffset == tc.boundary && b.replacement == Replacement::None && b.requiresInsertedHyphen;
+    })) << tc.word;
+    EXPECT_FALSE(std::any_of(breaks.begin(), breaks.end(), [&](const auto& b) {
+      return b.byteOffset == tc.boundary && b.replacement != Replacement::None;
+    })) << tc.word;
+  }
+  const auto mennyi = Hyphenator::breakOffsetsForLanguageExtended("mennyi", false, "hu");
+  EXPECT_TRUE(std::any_of(mennyi.begin(), mennyi.end(), [](const auto& b) {
+    return b.byteOffset == 3 && b.replacement == Replacement::AppendY;
+  }));
+}
