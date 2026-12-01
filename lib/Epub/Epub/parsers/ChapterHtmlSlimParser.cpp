@@ -1680,13 +1680,21 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
           std::string resolvedPath = FsHelpers::normalisePath(FsHelpers::decodeUriEscapes(self->contentBase + src));
 
           if (ImageDecoderFactory::isFormatSupported(resolvedPath)) {
-            // Create a unique filename for the cached image
+            // Share the extracted source across occurrences and spine items.
+            // The complete normalized archive path (not just basename) is the key.
+            uint64_t imageHash = 14695981039346656037ull;
+            for (const unsigned char c : resolvedPath) {
+              imageHash ^= c;
+              imageHash *= 1099511628211ull;
+            }
             std::string ext;
             size_t extPos = resolvedPath.rfind('.');
             if (extPos != std::string::npos) {
               ext = resolvedPath.substr(extPos);
             }
-            std::string cachedImagePath = self->imageBasePath + std::to_string(self->imageCounter++) + ext;
+            char key[17];
+            snprintf(key, sizeof(key), "%016llx", static_cast<unsigned long long>(imageHash));
+            const std::string cachedImagePath = self->imageBasePath + key + ext;
 
             {
               // Probe the dimensions from the entry's first bytes (early-aborted
@@ -1695,9 +1703,24 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
               // ImageBlock's lazy extractor). This is what keeps first-open of an
               // image-heavy chapter from stalling for seconds per image.
               ImageDimensions dims = {0, 0};
-              ImageDimsProbe headerProbe;
-              self->epub->readItemContentsToStream(resolvedPath, headerProbe, 1024, /*allowEarlyStop=*/true);
-              bool gotDimensions = headerProbe.getDimensions(dims);
+              bool gotDimensions = false;
+              for (const auto& memo : self->imageProbeMemo) {
+                if (memo.hash == imageHash && memo.width > 0 && memo.height > 0) {
+                  dims.width = memo.width;
+                  dims.height = memo.height;
+                  gotDimensions = true;
+                  break;
+                }
+              }
+              if (!gotDimensions && Storage.exists(cachedImagePath.c_str())) {
+                auto* decoder = ImageDecoderFactory::getDecoder(cachedImagePath);
+                gotDimensions = decoder && decoder->getDimensions(cachedImagePath, dims);
+              }
+              if (!gotDimensions) {
+                ImageDimsProbe headerProbe;
+                self->epub->readItemContentsToStream(resolvedPath, headerProbe, 1024, /*allowEarlyStop=*/true);
+                gotDimensions = headerProbe.getDimensions(dims);
+              }
 
               if (!gotDimensions) {
                 // Retry with framebuffer scratch when the heap cannot fit the inflate window.
@@ -1742,6 +1765,14 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
               }
 
               if (gotDimensions) {
+                bool memoHit = false;
+                for (const auto& memo : self->imageProbeMemo) {
+                  if (memo.hash == imageHash && memo.width > 0) { memoHit = true; break; }
+                }
+                if (!memoHit) {
+                  auto& memo = self->imageProbeMemo[self->nextImageProbeMemo++ % self->imageProbeMemo.size()];
+                  memo = {imageHash, dims.width, dims.height};
+                }
                 LOG_DBG("EHP", "Image dimensions: %dx%d", dims.width, dims.height);
 
                 int displayWidth = 0;

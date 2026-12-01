@@ -66,7 +66,10 @@ class ChapterHtmlSlimParser {
   uint8_t imageRendering;
   std::string contentBase;
   std::string imageBasePath;
-  int imageCounter = 0;
+  // Small, allocation-free probe memo for repeated images within a chapter.
+  struct ImageProbeMemo { uint64_t hash = 0; int width = 0; int height = 0; };
+  std::array<ImageProbeMemo, 32> imageProbeMemo{};
+  size_t nextImageProbeMemo = 0;
 
   // Style tracking (replaces depth-based approach)
   struct StyleStackEntry {

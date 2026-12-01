@@ -86,7 +86,8 @@ namespace {
 // v81 (HU): TrueType advances defer rounding until pixel placement.
 // v82 (HU): numeral compound hyphenation corrections.
 // v83 (HU): fixed dialogue spacing normalization.
-constexpr uint8_t SECTION_FILE_VERSION = 83;
+// v84 (HU): shared source-image cache paths, dimension-specific pixel caches.
+constexpr uint8_t SECTION_FILE_VERSION = 84;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
@@ -486,7 +487,7 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
   // Derive the content base directory and image cache path prefix for the parser
   const size_t lastSlash = localPath.find_last_of('/');
   ctx->contentBase = (lastSlash != std::string::npos) ? localPath.substr(0, lastSlash + 1) : "";
-  ctx->imageBasePath = epub->getCachePath() + "/img_" + std::to_string(spineIndex) + "_";
+  ctx->imageBasePath = epub->getCachePath() + "/img_shared_";
 
   if (spec.embeddedStyle) {
     ctx->cssParser = epub->getCssParser();
