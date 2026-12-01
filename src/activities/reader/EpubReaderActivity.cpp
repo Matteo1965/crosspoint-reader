@@ -1620,26 +1620,82 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
 }
 
 bool EpubReaderActivity::skipPages(int amount) {
-  if (!section) return false;
+  if (!section || !epub || amount == 0) return false;
   bleturner::acknowledgeLinkNote();
-  if (amount > 0) {
-    RenderLock lock;
-    nextPageNumber = 0;
-    currentSpineIndex++;
-    section.reset();
-    return true;
-  } else {
-    if (section->currentPage > 0) {
-      section->currentPage = 0;
-      return true;
-    } else if (currentSpineIndex > 0) {
-      RenderLock lock;
+  RenderLock lock;
+  const int spineCount = epub->getSpineItemsCount();
+  const int tocCount = epub->getTocItemsCount();
+  const int page = section->currentPage;
+  const bool forward = amount > 0;
+
+  // Return to a known page without discarding the active incremental build.
+  // An uncached anchor uses the same deferred resolution as the Chapters menu.
+  const auto jump = [&](int spine, const std::string& anchor, std::optional<uint16_t> knownPage) {
+    clearDeferredReposition();
+    pendingPageJump.reset();
+    pendingOffsetJump.reset();
+    pendingPercentJump = false;
+    pendingAnchor.clear();
+    discardOverlayPage();
+    if (spine == currentSpineIndex && knownPage && *knownPage < section->pageCount) {
+      section->currentPage = *knownPage;
+      nextPageNumber = *knownPage;
+    } else {
+      currentSpineIndex = spine;
       nextPageNumber = 0;
-      currentSpineIndex--;
+      pendingAnchor = anchor;
       section.reset();
-      return true;
     }
+    lastPageTurnTime = millis();
+    return true;
+  };
+
+  // TOC order is the logical chapter order. Never use an inherited spine
+  // title as a real boundary, and skip invalid TOC entries.
+  if (tocCount > 0) {
+    int active = -1;
+    const int reported = section->getTocIndexForPage(page);
+    if (reported >= 0 && reported < tocCount) {
+      const auto item = epub->getTocItem(reported);
+      if (item.spineIndex == currentSpineIndex) {
+        const auto start = item.anchor.empty() ? std::optional<uint16_t>(0) : section->findAnchor(item.anchor);
+        if (start && *start <= page) active = reported;
+      }
+    }
+    if (!forward && active >= 0) {
+      const auto item = epub->getTocItem(active);
+      const auto start = item.anchor.empty() ? std::optional<uint16_t>(0) : section->findAnchor(item.anchor);
+      if (start && *start < page) return jump(currentSpineIndex, item.anchor, start);
+    }
+
+    // Before the first resolved anchor of a spine, search by actual spine
+    // and page rather than the inherited TOC index.
+    int first = active >= 0 ? active + (forward ? 1 : -1) : (forward ? 0 : tocCount - 1);
+    for (int i = first; i >= 0 && i < tocCount; i += forward ? 1 : -1) {
+      const auto item = epub->getTocItem(i);
+      if (item.spineIndex < 0 || item.spineIndex >= spineCount) continue;
+      if (forward ? item.spineIndex < currentSpineIndex : item.spineIndex > currentSpineIndex) continue;
+      std::optional<uint16_t> start;
+      if (item.spineIndex == currentSpineIndex) {
+        start = item.anchor.empty() ? std::optional<uint16_t>(0) : section->findAnchor(item.anchor);
+        if (start && (forward ? *start <= page : *start >= page)) continue;
+        // A missing anchor in a finalized section cannot be navigated to.
+        // On a partial section it may still be ahead, never behind.
+        if (!start && (!forward || section->isBuildComplete())) continue;
+      }
+      return jump(item.spineIndex, item.anchor, start);
+    }
+    // At the last logical chapter, do not jump to the end-of-book screen.
+    // Unlisted physical sections are still accessible by normal page turns.
+    return false;
   }
+
+  // Books without a TOC keep the physical-spine behavior.
+  if (forward && currentSpineIndex + 1 < spineCount)
+    return jump(currentSpineIndex + 1, "", std::nullopt);
+  if (!forward && page > 0) return jump(currentSpineIndex, "", std::optional<uint16_t>(0));
+  if (!forward && currentSpineIndex > 0)
+    return jump(currentSpineIndex - 1, "", std::nullopt);
   return false;
 }
 
@@ -3064,10 +3120,10 @@ void EpubReaderActivity::handleOverlayInput() {
         openOverlay(toolOverlay(focusedTool));
         return;
       case ReaderToolbarUi::Event::PrevChapter:
-        gotoSpine(currentSpineIndex - 1);
+        if (skipPages(-1)) requestUpdate();
         return;
       case ReaderToolbarUi::Event::NextChapter:
-        gotoSpine(currentSpineIndex + 1);
+        if (skipPages(1)) requestUpdate();
         return;
       case ReaderToolbarUi::Event::Scrub:
         gotoSpine(static_cast<int>((static_cast<float>(routed.permille) / 1000.0f) *
