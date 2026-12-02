@@ -68,12 +68,12 @@ jobs:
           sudo apt-get install -y cmake ninja-build zlib1g-dev
           cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build/test --target HyphenationEvaluationTest
-          ctest --test-dir build/test -R HungarianHyphenation --output-on-failure
+          ctest --test-dir build/test -R 'HungarianHyphenation|HyphenationEval.English' --output-on-failure
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v6
         with:
-          name: HU-METALIO-PLUS-001
+          name: HU-METALIO-PLUS-002
           path: .pio/build/metalio_eink4_plus/firmware.bin
           if-no-files-found: error
 
@@ -100,7 +100,7 @@ jobs:
         if: steps.stats.outcome == 'success'
         uses: actions/upload-artifact@v6
         with:
-          name: HU-METALIO-PLUS-001-stats
+          name: HU-METALIO-PLUS-002-stats
           path: firmware-stats.json
           if-no-files-found: error
 
