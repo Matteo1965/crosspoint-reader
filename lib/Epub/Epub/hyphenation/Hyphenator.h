@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -8,11 +9,13 @@ class LanguageHyphenator;
 
 class Hyphenator {
  public:
+  enum class Replacement : uint8_t { None = 0, AppendY, AppendZ, AppendS, AppendZS };
   struct BreakInfo {
     size_t byteOffset;            // Byte position inside the UTF-8 word where a break may occur.
     bool requiresInsertedHyphen;  // true = a visible '-' must be rendered at the break (pattern/fallback breaks).
                                   // false = break occurs at an existing visible separator boundary
                                   //         (explicit '-' or eligible apostrophe contraction boundary).
+    Replacement replacement = Replacement::None;
   };
 
   // Returns byte offsets where the word may be hyphenated.
@@ -34,10 +37,20 @@ class Hyphenator {
   //      pattern breaks were found). Used as a last resort to prevent a single oversized
   //      word from overflowing the page width.
   static std::vector<BreakInfo> breakOffsets(const std::string& word, bool includeFallback);
+  // Force extended Hungarian for non-reader text such as CPHUN-style book descriptions.
+  // Restores the current book's hyphenator configuration after the calculation.
+  static std::vector<BreakInfo> breakOffsetsForLanguageExtended(const std::string& word,
+                                                               bool includeFallback, const char* language);
+  // Return only explicit soft-hyphen (U+00AD) break opportunities.
+  static std::vector<BreakInfo> softHyphenBreakOffsets(const std::string& word);
 
   // Provide a publication-level language hint (e.g. "en", "en-US", "ru") used to select hyphenation rules.
   static void setPreferredLanguage(const std::string& lang);
+  static void setHungarianExtended(bool enabled);
+  static void setHungarianMinima(size_t minPrefix, size_t minSuffix);
 
  private:
   static const LanguageHyphenator* cachedHyphenator_;
+  static bool preferredLanguageIsHungarian_;
+  static bool hungarianExtended_;
 };
