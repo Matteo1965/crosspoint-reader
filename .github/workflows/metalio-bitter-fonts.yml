@@ -1,0 +1,55 @@
+name: Metalio Bitter CPFONT v4
+on:
+  push:
+    branches: [metalio-bitter-fonts]
+    paths: ['.github/workflows/metalio-bitter-fonts.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fonts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Install font converter dependencies
+        run: pip install -r lib/EpdFont/scripts/requirements.txt
+      - name: Fetch pinned Bitter source fonts
+        run: |
+          set -euxo pipefail
+          mkdir -p source fonts/Bitter
+          base=https://raw.githubusercontent.com/google/fonts/3a82a6c599053207d17ea087d97325dede9e62ee/ofl/bitter
+          curl --fail --location --retry 3 "$base/Bitter%5Bwght%5D.ttf" -o source/Bitter-variable.ttf
+          curl --fail --location --retry 3 "$base/Bitter-Italic%5Bwght%5D.ttf" -o source/Bitter-italic-variable.ttf
+          curl --fail --location --retry 3 "$base/OFL.txt" -o fonts/Bitter/OFL.txt
+          test "$(git hash-object source/Bitter-variable.ttf)" = 7f6d58e633e22ab99597e0c0c17bd21c11630d99
+          test "$(git hash-object source/Bitter-italic-variable.ttf)" = 39180c778f100c7d378198d7d570b4cea8c1d829
+          python - <<'PY'
+          from fontTools.ttLib import TTFont
+          from fontTools.varLib.instancer import instantiateVariableFont
+          for src, name, weight in [('Bitter-variable.ttf','Regular',400),('Bitter-variable.ttf','Bold',700),('Bitter-italic-variable.ttf','Italic',400),('Bitter-italic-variable.ttf','BoldItalic',700)]:
+              font = TTFont('source/'+src)
+              axes = {a.axisTag:a.defaultValue for a in font['fvar'].axes}
+              axes['wght'] = weight
+              instantiateVariableFont(font,axes,inplace=True,updateFontNames=True)
+              font.save('source/Bitter-'+name+'.ttf')
+          PY
+      - name: Generate four multi-style CPFONT files
+        run: |
+          set -euxo pipefail
+          python lib/EpdFont/scripts/fontconvert_sdcard.py --name Bitter --sizes 16,18,20,22 --intervals latin-ext --no-shaping --regular source/Bitter-Regular.ttf --bold source/Bitter-Bold.ttf --italic source/Bitter-Italic.ttf --bolditalic source/Bitter-BoldItalic.ttf --output-dir fonts/Bitter
+          python - <<'PY'
+          from pathlib import Path
+          for size in (16,18,20,22):
+              p = Path(f'fonts/Bitter/Bitter_{size}.cpfont')
+              assert p.is_file() and p.stat().st_size > 1000, p
+              print(p, p.stat().st_size, p.read_bytes()[:16].hex())
+          assert len(list(Path('fonts/Bitter').glob('*.cpfont'))) == 4
+          PY
+      - uses: actions/upload-artifact@v6
+        with:
+          name: METALIO-Bitter-16-18-20-22-CPFONT-v4
+          path: fonts/
+          if-no-files-found: error
