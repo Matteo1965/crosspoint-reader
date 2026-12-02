@@ -226,14 +226,7 @@ void runLanguageEval(const char* langName, const char* primaryTag, const char* r
 }  // namespace
 
 TEST(HyphenationEval, English) { runLanguageEval("english", "en", "english_hyphenation_tests.txt", 98.10); }
-TEST(HyphenationEval, French) { runLanguageEval("french", "fr", "french_hyphenation_tests.txt", 99.00); }
-TEST(HyphenationEval, German) { runLanguageEval("german", "de", "german_hyphenation_tests.txt", 96.73); }
 
-TEST(HyphenationEval, Spanish) { runLanguageEval("spanish", "es", "spanish_hyphenation_tests.txt", 98.02); }
-TEST(HyphenationEval, Italian) { runLanguageEval("italian", "it", "italian_hyphenation_tests.txt", 98.99); }
-TEST(HyphenationEval, Polish) { runLanguageEval("polish", "pl", "polish_hyphenation_tests.txt", 98.92); }
-TEST(HyphenationEval, Swedish) { runLanguageEval("swedish", "sv", "swedish_hyphenation_tests.txt", 94.01); }
-TEST(HyphenationEval, Portuguese) { runLanguageEval("portuguese", "pt", "portuguese_hyphenation_tests.txt", 98.21); }
 
 TEST(HungarianHyphenation, Cphun224CompoundGuards) {
   using Replacement = Hyphenator::Replacement;
@@ -278,4 +271,13 @@ TEST(HungarianHyphenation, NumeralCompoundNyBoundary) {
   EXPECT_TRUE(std::any_of(mennyi.begin(), mennyi.end(), [](const auto& b) {
     return b.byteOffset == 3 && b.replacement == Replacement::AppendY;
   }));
+}
+
+TEST(HungarianHyphenation, OnlyEnglishAndHungarianRegistered) {
+  EXPECT_EQ(getLanguageEntries().size, 2u);
+  EXPECT_NE(getLanguageHyphenatorForPrimaryTag("en"), nullptr);
+  EXPECT_NE(getLanguageHyphenatorForPrimaryTag("hu"), nullptr);
+  for (const char* tag : {"de", "fr", "it", "es", "pt", "pl", "sv", "fi", "ru", "uk"}) {
+    EXPECT_EQ(getLanguageHyphenatorForPrimaryTag(tag), nullptr) << tag;
+  }
 }
