@@ -6,8 +6,10 @@
 #include <ComplexShaper.h>
 #include <FontDecompressor.h>
 #include <HalGPIO.h>
+#ifndef HU_DISABLE_INDIC
 #include <IndicReorder.h>
 #include <IndicScripts.h>
+#endif
 #include <Logging.h>
 #include <MemoryManager.h>
 #include <SdCardFont.h>
@@ -1304,6 +1306,9 @@ const char* replaceTokenPlanes(const char* text, std::string& visualBuffer) {
 // contains a complex script (utf8ScanText).
 VisualText resolveComplexText(const char* text, std::string& visualBuffer, const EpdFontFamily* font,
                               const EpdFontFamily::Style style) {
+#ifdef HU_DISABLE_INDIC
+  return {text, false};
+#else
   const auto* shapingFont = font ? font->getData(style) : nullptr;
   bool canShape = shapingFont && shapingFont->shapeHandler;
   if (canShape && font->hasGlyphFallback()) {
@@ -1324,6 +1329,7 @@ VisualText resolveComplexText(const char* text, std::string& visualBuffer, const
   if (!shaped && !indicReorderForDisplay(text, rewritten)) return {text, false};
   visualBuffer.swap(rewritten);
   return {visualBuffer.c_str(), shaped};
+#endif
 }
 
 VisualText resolveVisualText(const char* text, std::string& visualBuffer, const BidiUtils::BidiBaseDir baseDir,
@@ -3188,6 +3194,9 @@ int GfxRenderer::measureVisualText(const int resolvedFontId, const char* text, c
 
 bool GfxRenderer::resolveForDisplay(const int fontId, const char* text, const EpdFontFamily::Style style,
                                     std::string& out) const {
+#ifdef HU_DISABLE_INDIC
+  return false;
+#else
   if (!ComplexShaper::containsComplexScript(text)) return false;
   // What getTextAdvanceX measures with its default base direction.
   std::string visual;
@@ -3208,6 +3217,7 @@ bool GfxRenderer::resolveForDisplay(const int fontId, const char* text, const Ep
   }
   out.swap(visual);
   return true;
+#endif
 }
 
 GfxRenderer::ShapingMemoScope::ShapingMemoScope(const bool enabled) : enabled(enabled) {
