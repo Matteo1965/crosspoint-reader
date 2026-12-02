@@ -33,7 +33,7 @@ class TextSettingsActivity final : public UiTabListActivity {
   enum class LayoutRow {
     LineSpacing,
     WordSpacing,
-    CharacterSpacing,
+    OpticalMargin,
     ParaSpacing,
     ParaIndentation,
     Alignment,

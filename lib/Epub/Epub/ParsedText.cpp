@@ -766,7 +766,7 @@ void ParsedText::layoutAndExtractLines(const GfxRenderer& renderer, const int fo
                                        const std::function<void(std::unique_ptr<TextBlock>, uint32_t)>& processLine,
                                        const bool includeLastLine, const int8_t characterSpacing,
                                        const uint8_t wordSpacingPercent, const size_t maxLines,
-                                       const bool* stopRequested) {
+                                       const bool* stopRequested, const uint16_t opticalMargin) {
   if (words.empty() || maxLines == 0 || (stopRequested && *stopRequested)) {
     return;
   }
@@ -776,6 +776,7 @@ void ParsedText::layoutAndExtractLines(const GfxRenderer& renderer, const int fo
   // Stamped here rather than at construction: the parser replaces blockStyle as CSS resolves.
   blockStyle.characterSpacing = characterSpacing;
   this->wordSpacingPercent = wordSpacingPercent;
+  opticalMarginPixels = opticalMargin;
 
   // Per-paragraph RTL auto-detection: only when CSS/HTML didn't explicitly set direction.
   // Explicit dir="ltr" must be respected and not overridden by content heuristic.
@@ -1602,7 +1603,22 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
 
   // For justified text, compute per-gap extra to distribute remaining space evenly.
   // extraEndOffset reserves space for any ruby group at the right edge of the line.
-  const int spareSpace = effectivePageWidth - extraStartOffset - extraEndOffset - lineWordWidthSum - totalNaturalGaps;
+  int hangingAllowance = 0;
+  if (opticalMarginPixels && effectiveAlignment == CssTextAlign::Justify && !isLastLine &&
+      !blockStyle.isRtl && !hasRtlWord && !hasComplexWord && actualGapCount > 0 &&
+      !lineWords.empty() && lineRubyTexts.empty() && wordFocusBoundary[lineBreak - 1] == 0) {
+    const auto& tail = lineWords.back();
+    const auto cp = lastCodepoint(tail);
+    if (cp == '-' || cp == '.' || cp == ',' || cp == ':' || cp == ';') {
+      const auto style = getWordStyleAt(lineBreak - 1);
+      const int tailFont = wordFontId(lineBreak - 1, fontId);
+      const auto prefix = tail.substr(0, tail.size() - 1);
+      const int full = renderer.getTextAdvanceX(tailFont, tail.c_str(), style, blockStyle.characterSpacing);
+      const int base = renderer.getTextAdvanceX(tailFont, prefix.c_str(), style, blockStyle.characterSpacing);
+      hangingAllowance = std::min<int>(opticalMarginPixels, std::max(0, full - base));
+    }
+  }
+  const int spareSpace = effectivePageWidth + hangingAllowance - extraStartOffset - extraEndOffset - lineWordWidthSum - totalNaturalGaps;
   const int justifyExtra = (effectiveAlignment == CssTextAlign::Justify && !isLastLine)
                                ? computeJustifyExtra(spareSpace, actualGapCount)
                                : 0;
@@ -1968,6 +1984,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
       droppedWords = true;
       return;
     }
+    block->setShortHyphen(opticalMarginPixels != 0 && !blockStyle.isRtl && !hasRtlWord && !hasComplexWord);
     processLine(std::move(block), lineVisibleOffset);
     return;
   }
@@ -1999,5 +2016,6 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     droppedWords = true;  // see the non-focus branch above
     return;
   }
+  block->setShortHyphen(opticalMarginPixels != 0 && !blockStyle.isRtl && !hasRtlWord && !hasComplexWord);
   processLine(std::move(block), lineVisibleOffset);
 }

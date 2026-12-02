@@ -700,7 +700,7 @@ void ChapterHtmlSlimParser::layoutCurrentBlock(const bool includeLastLine) {
     layoutDropCapLines(layoutFontId, effectiveWidth, emitLine, includeLastLine);
   }
   currentTextBlock->layoutAndExtractLines(renderer, layoutFontId, effectiveWidth, emitLine, includeLastLine,
-                                          characterSpacing, wordSpacingPercent, SIZE_MAX, &stopRequested);
+                                          characterSpacing, wordSpacingPercent, SIZE_MAX, &stopRequested, opticalMarginPixels);
   layoutParagraph = nullptr;
 }
 
@@ -770,7 +770,7 @@ void ChapterHtmlSlimParser::layoutDropCapLines(
   blockStyle.marginLeft = static_cast<int16_t>(blockStyle.marginLeft + capWidth);
   currentTextBlock->layoutAndExtractLines(renderer, layoutFontId, static_cast<uint16_t>(effectiveWidth - capWidth),
                                           emitLine, includeLastLine, characterSpacing, wordSpacingPercent, lines,
-                                          &stopRequested);
+                                          &stopRequested, opticalMarginPixels);
   blockStyle.marginLeft = static_cast<int16_t>(blockStyle.marginLeft - capWidth);
   currentPageNextY = static_cast<int16_t>(std::max(static_cast<int>(currentPageNextY), top + lines * lineHeight));
 }

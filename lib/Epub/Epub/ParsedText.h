@@ -90,6 +90,7 @@ class ParsedText {
   std::deque<std::string> rubyTexts;
   BlockStyle blockStyle;
   uint8_t wordSpacingPercent = 100;
+  uint16_t opticalMarginPixels = 0;
   uint8_t paragraphIndentSpaces;
   bool hyphenationEnabled;
   bool focusReadingEnabled;
@@ -189,5 +190,5 @@ class ParsedText {
   void layoutAndExtractLines(const GfxRenderer& renderer, int fontId, uint16_t viewportWidth,
                              const std::function<void(std::unique_ptr<TextBlock>, uint32_t)>& processLine,
                              bool includeLastLine = true, int8_t characterSpacing = 0, uint8_t wordSpacingPercent = 100,
-                             size_t maxLines = SIZE_MAX, const bool* stopRequested = nullptr);
+                             size_t maxLines = SIZE_MAX, const bool* stopRequested = nullptr, uint16_t opticalMargin = 0);
 };

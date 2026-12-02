@@ -352,7 +352,8 @@ ReaderRenderSpec CrossPointSettings::readerRenderSpec(const uint16_t viewportWid
   spec.fontId = getReaderFontId();
   spec.lineCompression = getReaderLineCompression();
   spec.characterSpacing = getCharacterSpacing();
-  spec.wordSpacingPercent = wordSpacing;
+  spec.wordSpacingPercent = std::clamp<uint8_t>(wordSpacing, WORD_SPACING_MIN, WORD_SPACING_MAX);
+  spec.opticalMarginPixels = opticalMargin ? screenMargin : 0;
   spec.extraParagraphSpacing = extraParagraphSpacing != 0;
   spec.paragraphIndentSpaces = paragraphIndentSpaces;
   spec.paragraphAlignment = paragraphAlignment;

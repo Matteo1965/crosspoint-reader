@@ -71,6 +71,7 @@ class TextBlock final : public Block {
   // Serialized flags byte.
   static constexpr uint8_t FLAG_FOCUS = 1;
   static constexpr uint8_t FLAG_DISPLAY = 2;
+  static constexpr uint8_t FLAG_SHORT_HYPHEN = 4;
 
   uint16_t numWords = 0;
   uint16_t paragraphStartWord = UINT16_MAX;  // Visual index of the paragraph's first logical word.
@@ -78,6 +79,7 @@ class TextBlock final : public Block {
   uint16_t displayBytes = 0;                 // total size of the display region, including NULs
   bool focusPresent = false;
   bool displayPresent = false;
+  bool shortHyphen = false;
   bool isValid = true;
   // The ONLY allocation: makeUniqueNoThrow, so OOM yields an invalid block
   // instead of abort() (bare new is not nothrow with -fno-exceptions).
@@ -125,6 +127,7 @@ class TextBlock final : public Block {
   TextBlock(const TextBlock&) = delete;
   TextBlock& operator=(const TextBlock&) = delete;
 
+  void setShortHyphen(bool enabled) { shortHyphen = enabled; }
   void setBlockStyle(const BlockStyle& blockStyle) { this->blockStyle = blockStyle; }
   const BlockStyle& getBlockStyle() const { return blockStyle; }
   // The font this line was laid out in: a CSS font-size override, else the section font.

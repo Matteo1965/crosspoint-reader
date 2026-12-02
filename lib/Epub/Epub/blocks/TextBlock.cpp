@@ -406,6 +406,32 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
       const int suffixX = drawX + (rtl ? 0 : focusSplitXArr[i]);
       renderer.drawText(wordFont, prefixX, wordY, boldBuf, true, boldStyle, baseDir, tracking);
       renderer.drawText(wordFont, suffixX, wordY, word + boldLen, true, currentStyle, baseDir, tracking);
+    } else if (shortHyphen && !scanning && i + 1 == numWords && wordHasDiscretionaryHyphen(i) &&
+               !laidOut.display && wordTextLen(i) > 1 && word[wordTextLen(i)-1] == '-') {
+      // Shorten only the painted discretionary hyphen, keeping the native advance and kerning.
+      const auto fontIt = renderer.getFontMap().find(wordFont);
+      EpdGlyph scratch;
+      const EpdGlyph* glyph = fontIt == renderer.getFontMap().end() ? nullptr :
+          fontIt->second.getGlyphMetrics('-', scratch, currentStyle);
+      const auto oldClip = renderer.getClipRect();
+      if (glyph && glyph->width > 2) {
+        const int fullAdvance = renderer.getTextAdvanceX(wordFont, laidOut, currentStyle, tracking,
+                                                        baseDir, GfxRenderer::TextMeasureMode::Rendered);
+        const int glyphAdvance = renderer.getTextAdvanceX(wordFont, "-", currentStyle, tracking,
+                                                         baseDir, GfxRenderer::TextMeasureMode::Rendered);
+        const int target = std::max(1, (static_cast<int>(glyph->width) * 72 + 50) / 100);
+        const int newRight = std::min(oldClip[0] + oldClip[2],
+                                     drawX + fullAdvance - glyphAdvance + glyph->left + target);
+        if (newRight > oldClip[0]) {
+          renderer.setClipRect(oldClip[0], oldClip[1], newRight - oldClip[0], oldClip[3]);
+          renderer.drawText(wordFont, drawX, wordY, laidOut, true, currentStyle, baseDir, tracking);
+          renderer.setClipRect(oldClip[0], oldClip[1], oldClip[2], oldClip[3]);
+        } else {
+          renderer.drawText(wordFont, drawX, wordY, laidOut, true, currentStyle, baseDir, tracking);
+        }
+      } else {
+        renderer.drawText(wordFont, drawX, wordY, laidOut, true, currentStyle, baseDir, tracking);
+      }
     } else {
       renderer.drawText(wordFont, drawX, wordY, laidOut, true, currentStyle, baseDir, tracking);
     }
@@ -514,7 +540,7 @@ bool TextBlock::serialize(HalFile& file) const {
   // per-word arrays and the text blob.
   serialization::writePod(file, numWords);
   serialization::writePod(file,
-                          static_cast<uint8_t>((focusPresent ? FLAG_FOCUS : 0) | (displayPresent ? FLAG_DISPLAY : 0)));
+                          static_cast<uint8_t>((focusPresent ? FLAG_FOCUS : 0) | (displayPresent ? FLAG_DISPLAY : 0) | (shortHyphen ? FLAG_SHORT_HYPHEN : 0)));
   serialization::writePod(file, textBytes);
   serialization::writePod(file, paragraphStartWord);
   if (displayPresent) {
@@ -579,7 +605,7 @@ std::unique_ptr<TextBlock> TextBlock::deserialize(HalFile& file) {
   if (hasDisplay) {
     serialization::readPod(file, displayBytes);
   }
-  if ((flags & ~(FLAG_FOCUS | FLAG_DISPLAY)) != 0 || (hasDisplay && wc == 0)) {
+  if ((flags & ~(FLAG_FOCUS | FLAG_DISPLAY | FLAG_SHORT_HYPHEN)) != 0 || (hasDisplay && wc == 0)) {
     LOG_ERR("TXB", "Deserialization failed: bad flags 0x%02X", flags);
     return nullptr;
   }
@@ -606,6 +632,7 @@ std::unique_ptr<TextBlock> TextBlock::deserialize(HalFile& file) {
   block->displayBytes = displayBytes;
   block->focusPresent = (flags & FLAG_FOCUS) != 0;
   block->displayPresent = hasDisplay;
+  block->shortHyphen = (flags & FLAG_SHORT_HYPHEN) != 0;
 
   if (wc > 0) {
     const size_t size = arenaSize(wc, block->focusPresent, textBytes, hasDisplay, displayBytes);
