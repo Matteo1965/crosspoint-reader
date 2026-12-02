@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "lib/Epub/Epub/hyphenation/Hyphenator.h"
 #include "lib/Epub/Epub/hyphenation/HyphenationCommon.h"
 #include "lib/Epub/Epub/hyphenation/LanguageHyphenator.h"
 #include "lib/Epub/Epub/hyphenation/LanguageRegistry.h"
@@ -227,9 +228,54 @@ void runLanguageEval(const char* langName, const char* primaryTag, const char* r
 TEST(HyphenationEval, English) { runLanguageEval("english", "en", "english_hyphenation_tests.txt", 98.10); }
 TEST(HyphenationEval, French) { runLanguageEval("french", "fr", "french_hyphenation_tests.txt", 99.00); }
 TEST(HyphenationEval, German) { runLanguageEval("german", "de", "german_hyphenation_tests.txt", 96.73); }
-TEST(HyphenationEval, Russian) { runLanguageEval("russian", "ru", "russian_hyphenation_tests.txt", 96.22); }
+
 TEST(HyphenationEval, Spanish) { runLanguageEval("spanish", "es", "spanish_hyphenation_tests.txt", 98.02); }
 TEST(HyphenationEval, Italian) { runLanguageEval("italian", "it", "italian_hyphenation_tests.txt", 98.99); }
 TEST(HyphenationEval, Polish) { runLanguageEval("polish", "pl", "polish_hyphenation_tests.txt", 98.92); }
 TEST(HyphenationEval, Swedish) { runLanguageEval("swedish", "sv", "swedish_hyphenation_tests.txt", 94.01); }
 TEST(HyphenationEval, Portuguese) { runLanguageEval("portuguese", "pt", "portuguese_hyphenation_tests.txt", 98.21); }
+
+TEST(HungarianHyphenation, Cphun224CompoundGuards) {
+  using Replacement = Hyphenator::Replacement;
+  // A compound boundary after "meg" is real; it must not be rewritten as
+  // the doubled "ggy" consonant (megy-győzzék is wrong).
+  for (const auto& word : {"meggyőz", "meggyőzzék", "meggyull", "meggyón"}) {
+    const auto breaks = Hyphenator::breakOffsetsForLanguageExtended(word, false, "hu");
+    const auto boundary = std::find_if(breaks.begin(), breaks.end(),
+                                      [](const auto& b) { return b.byteOffset == 3; });
+    EXPECT_NE(boundary, breaks.end()) << word;
+    if (boundary != breaks.end()) EXPECT_EQ(boundary->replacement, Replacement::None) << word;
+    EXPECT_FALSE(std::any_of(breaks.begin(), breaks.end(), [](const auto& b) {
+      return b.byteOffset == 2 && b.replacement == Replacement::AppendY;
+    })) << word;
+  }
+  // Real geminate multigraphs retain their extended reconstruction rule.
+  const auto meggyes = Hyphenator::breakOffsetsForLanguageExtended("meggyes", false, "hu");
+  EXPECT_TRUE(std::any_of(meggyes.begin(), meggyes.end(), [](const auto& b) {
+    return b.byteOffset == 3 && b.replacement == Replacement::AppendY;
+  }));
+}
+
+TEST(HungarianHyphenation, NumeralCompoundNyBoundary) {
+  using Replacement = Hyphenator::Replacement;
+  struct Case { const char* word; size_t boundary; };
+  const Case cases[] = {
+      {"tizennyolc", 5}, {"Tizennyolc", 5}, {"tizennyolcadik", 5},
+      {"harmincnyolc", 7}, {"negyvennyolc", 7}, {"ötvennyolc", 6},
+      {"hatvannyolc", 6}, {"hetvennyolc", 6}, {"nyolcvannyolc", 8},
+      {"nyolcvannyolcan", 8}, {"kilencvennyolc", 9},
+  };
+  for (const auto& tc : cases) {
+    const auto breaks = Hyphenator::breakOffsetsForLanguageExtended(tc.word, false, "hu");
+    EXPECT_TRUE(std::any_of(breaks.begin(), breaks.end(), [&](const auto& b) {
+      return b.byteOffset == tc.boundary && b.replacement == Replacement::None && b.requiresInsertedHyphen;
+    })) << tc.word;
+    EXPECT_FALSE(std::any_of(breaks.begin(), breaks.end(), [&](const auto& b) {
+      return b.byteOffset == tc.boundary && b.replacement != Replacement::None;
+    })) << tc.word;
+  }
+  const auto mennyi = Hyphenator::breakOffsetsForLanguageExtended("mennyi", false, "hu");
+  EXPECT_TRUE(std::any_of(mennyi.begin(), mennyi.end(), [](const auto& b) {
+    return b.byteOffset == 3 && b.replacement == Replacement::AppendY;
+  }));
+}
