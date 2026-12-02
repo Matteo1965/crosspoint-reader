@@ -60,6 +60,7 @@ class ChapterHtmlSlimParser {
   int8_t characterSpacing = 0;
   uint8_t wordSpacingPercent = 100;
   uint16_t opticalMarginPixels = 0;
+  bool optimizeLetterSpacing = false;
   PublisherFonts publisherFonts = PublisherFonts::Off;
   uint8_t paragraphAlignment;
   uint16_t viewportWidth;
@@ -337,10 +338,11 @@ class ChapterHtmlSlimParser {
         tocAnchors(std::move(tocAnchors)) {}
 
   ~ChapterHtmlSlimParser();
-  void setTextSpacing(const int8_t character, const uint8_t wordPercent, const uint16_t opticalMargin = 0) {
+  void setTextSpacing(const int8_t character, const uint8_t wordPercent, const uint16_t opticalMargin = 0, const bool optimizeSpacing = false) {
     characterSpacing = character;
     wordSpacingPercent = wordPercent;
     opticalMarginPixels = opticalMargin;
+    optimizeLetterSpacing = optimizeSpacing;
   }
   void setParagraphIndentSpaces(const uint8_t spaces) { paragraphIndentSpaces = spaces; }
   void setPublisherFonts(const PublisherFonts mode) { publisherFonts = mode; }

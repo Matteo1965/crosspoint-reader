@@ -1,4 +1,5 @@
 #pragma once
+#include <string_view>
 
 #include <ArduinoJson.h>
 #include <BlePageTurner.h>
@@ -301,6 +302,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   static constexpr uint8_t CHARACTER_SPACING_OFFSET = 2;  // stored 0..4 maps to -2..+2 px
   uint8_t characterSpacing = CHARACTER_SPACING_OFFSET;
   uint8_t opticalMargin = 0;
+  uint8_t letterSpacingOptimization = 0;
   int8_t getCharacterSpacing() const { return 0; }
   uint8_t textAntiAliasing = 1;
   // Short power button click behaviour
@@ -384,6 +386,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t readerMenuStyle = READER_MENU_LIST;
   // SD card font family name (empty = use built-in fontFamily)
   char sdFontFamilyName[32] = "";
+  bool useLetterSpacingOptimization() const { return letterSpacingOptimization && std::string_view(sdFontFamilyName) == "Bitter"; }
   // SD card font family to use for the whole UI (menus, home);
   // empty = the built-in UI font. Bound to the UI font slots at boot and on
   // change. Independent of the reader font above.

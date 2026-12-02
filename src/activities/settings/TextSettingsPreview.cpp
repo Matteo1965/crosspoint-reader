@@ -58,7 +58,7 @@ void relayout(PreviewLayout& layout, const GfxRenderer& renderer, int fontId, in
       renderer, fontId, static_cast<uint16_t>(textWidth),
       [&layout](std::unique_ptr<TextBlock> line, uint32_t) { layout.lines.push_back(std::move(line)); }, true,
       SETTINGS.getCharacterSpacing(), std::min<uint8_t>(SETTINGS.wordSpacing, 100), SIZE_MAX, nullptr,
-      SETTINGS.opticalMargin ? SETTINGS.screenMargin : 0);
+      SETTINGS.opticalMargin ? SETTINGS.screenMargin : 0, SETTINGS.useLetterSpacingOptimization());
 }
 
 }  // namespace
@@ -108,6 +108,7 @@ void renderPreview(const GfxRenderer& renderer, PreviewLayout& layout, int previ
                        .characterSpacing = SETTINGS.getCharacterSpacing(),
                        .wordSpacingPercent = SETTINGS.wordSpacing,
                        .opticalMarginPixels = static_cast<uint16_t>(SETTINGS.opticalMargin ? SETTINGS.screenMargin : 0),
+                       .optimizeLetterSpacing = SETTINGS.useLetterSpacingOptimization(),
                        .focusReading = SETTINGS.focusReadingEnabled != 0,
                        .hyphenation = SETTINGS.hyphenationEnabled != 0};
   if (key != layout.key) {

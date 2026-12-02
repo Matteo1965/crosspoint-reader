@@ -540,7 +540,7 @@ bool TextBlock::serialize(HalFile& file) const {
   // per-word arrays and the text blob.
   serialization::writePod(file, numWords);
   serialization::writePod(file,
-                          static_cast<uint8_t>((focusPresent ? FLAG_FOCUS : 0) | (displayPresent ? FLAG_DISPLAY : 0) | (shortHyphen ? FLAG_SHORT_HYPHEN : 0)));
+                          static_cast<uint8_t>((focusPresent ? FLAG_FOCUS : 0) | (displayPresent ? FLAG_DISPLAY : 0) | (shortHyphen ? FLAG_SHORT_HYPHEN : 0) | (!spacingMasks.empty() ? FLAG_SPACING_MASK : 0)));
   serialization::writePod(file, textBytes);
   serialization::writePod(file, paragraphStartWord);
   if (displayPresent) {
@@ -554,6 +554,13 @@ bool TextBlock::serialize(HalFile& file) const {
     }
   }
 
+  if (!spacingMasks.empty()) {
+    for (uint16_t i = 0; i < numWords; ++i) {
+      const uint16_t len = i < spacingMasks.size() ? static_cast<uint16_t>(spacingMasks[i].size()) : 0;
+      serialization::writePod(file, len);
+      if (len && file.write(reinterpret_cast<const uint8_t*>(spacingMasks[i].data()), len) != len) return false;
+    }
+  }
   // Ruby text data
   for (size_t i = 0; i < numWords; i++) {
     serialization::writeString(file, (i < rubyTexts.size()) ? rubyTexts[i] : std::string());
@@ -605,7 +612,7 @@ std::unique_ptr<TextBlock> TextBlock::deserialize(HalFile& file) {
   if (hasDisplay) {
     serialization::readPod(file, displayBytes);
   }
-  if ((flags & ~(FLAG_FOCUS | FLAG_DISPLAY | FLAG_SHORT_HYPHEN)) != 0 || (hasDisplay && wc == 0)) {
+  if ((flags & ~(FLAG_FOCUS | FLAG_DISPLAY | FLAG_SHORT_HYPHEN | FLAG_SPACING_MASK)) != 0 || (hasDisplay && wc == 0)) {
     LOG_ERR("TXB", "Deserialization failed: bad flags 0x%02X", flags);
     return nullptr;
   }
@@ -682,6 +689,23 @@ std::unique_ptr<TextBlock> TextBlock::deserialize(HalFile& file) {
     }
   }
 
+  if (flags & FLAG_SPACING_MASK) {
+    block->spacingMasks.resize(wc);
+    for (uint16_t i = 0; i < wc; ++i) {
+      uint16_t len = 0;
+      serialization::readPod(file, len);
+      if (len && len != block->wordTextLen(i)) return nullptr;
+      if (len) {
+        auto& mask = block->spacingMasks[i];
+        mask.resize(len);
+        if (file.read(reinterpret_cast<uint8_t*>(mask.data()), len) != len) return nullptr;
+        for (size_t j = 0; j < len; ++j) {
+          if (mask[j] != 0 && (mask[j] != 1 || j == 0 ||
+              (static_cast<uint8_t>(block->wordText(i)[j]) & 0xC0) == 0x80)) return nullptr;
+        }
+      }
+    }
+  }
   // Ruby text data. Ruby is a CJK feature, so for nearly every book every entry here
   // is the empty string. Materializing the vector regardless costs wordCount * 24 bytes
   // (sizeof(std::string)) plus a heap block per line, held for as long as the page is

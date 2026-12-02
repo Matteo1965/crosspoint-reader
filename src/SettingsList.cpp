@@ -88,6 +88,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
            .withTextSettings());
   emit(SettingInfo::Toggle(StrId::STR_OPTICAL_MARGIN, &CrossPointSettings::opticalMargin,
                            "opticalMargin", StrId::STR_CAT_READER).withTextSettings());
+  emit(SettingInfo::Toggle(StrId::STR_LETTER_SPACING_OPTIMIZATION, &CrossPointSettings::letterSpacingOptimization,
+                           "letterSpacingOptimization", StrId::STR_CAT_READER).withTextSettings());
   emit(SettingInfo::Value(StrId::STR_SCREEN_MARGIN, &CrossPointSettings::screenMargin,
                           {CrossPointSettings::SCREEN_MARGIN_MIN, CrossPointSettings::SCREEN_MARGIN_MAX,
                            CrossPointSettings::SCREEN_MARGIN_STEP},

@@ -24,6 +24,7 @@ struct PreviewKey {
   int8_t characterSpacing = 0;
   uint8_t wordSpacingPercent = 100;
   uint16_t opticalMarginPixels = 0;
+  bool optimizeLetterSpacing = false;
   bool focusReading = false;
   bool hyphenation = false;
   bool operator==(const PreviewKey&) const = default;

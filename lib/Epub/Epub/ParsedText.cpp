@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "CjkBreaks.h"
+#include "BitterSpacingScores.h"
 #include "TokenBoundary.h"
 #include "hyphenation/HyphenationCommon.h"
 #include "hyphenation/Hyphenator.h"
@@ -766,7 +767,7 @@ void ParsedText::layoutAndExtractLines(const GfxRenderer& renderer, const int fo
                                        const std::function<void(std::unique_ptr<TextBlock>, uint32_t)>& processLine,
                                        const bool includeLastLine, const int8_t characterSpacing,
                                        const uint8_t wordSpacingPercent, const size_t maxLines,
-                                       const bool* stopRequested, const uint16_t opticalMargin) {
+                                       const bool* stopRequested, const uint16_t opticalMargin, const bool optimizeSpacing) {
   if (words.empty() || maxLines == 0 || (stopRequested && *stopRequested)) {
     return;
   }
@@ -777,6 +778,7 @@ void ParsedText::layoutAndExtractLines(const GfxRenderer& renderer, const int fo
   blockStyle.characterSpacing = characterSpacing;
   this->wordSpacingPercent = wordSpacingPercent;
   opticalMarginPixels = opticalMargin;
+  optimizeLetterSpacing = optimizeSpacing;
 
   // Per-paragraph RTL auto-detection: only when CSS/HTML didn't explicitly set direction.
   // Explicit dir="ltr" must be respected and not overridden by content heuristic.
@@ -1619,9 +1621,66 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     }
   }
   const int spareSpace = effectivePageWidth + hangingAllowance - extraStartOffset - extraEndOffset - lineWordWidthSum - totalNaturalGaps;
+  // Rank all eligible gaps across the entire line by provisional Bitter 16 pt scores.
+  std::vector<std::string> spacingMasks;
+  int allocated = 0;
+  bool optimizeLine = optimizeLetterSpacing && effectiveAlignment == CssTextAlign::Justify &&
+      !isLastLine && !blockStyle.isRtl && !hasRtlWord && !hasComplexWord && spareSpace > 0 &&
+      actualGapCount > 0 && lineRubyTexts.empty();
+  if (optimizeLine) {
+    for (size_t i = 0; i < lineWordCount; ++i) {
+      const size_t logical = lastBreakAt + i;
+      if (wordFontId(logical, fontId) != fontId || wordFocusBoundary[logical] != 0 ||
+          (i && (continuesVec[logical] || noSpaceBeforeVec[logical]))) {
+        optimizeLine = false;
+        break;
+      }
+    }
+  }
+  if (optimizeLine) {
+    struct Candidate { size_t word; size_t offset; uint8_t score; };
+    std::vector<Candidate> candidates;
+    for (size_t i = 0; i < lineWordCount; ++i) {
+      const size_t logical = lastBreakAt + i;
+      if (getWordStyleAt(logical) != EpdFontFamily::REGULAR ||
+          (wordStyles[logical] & TextBlock::DISCRETIONARY_HYPHEN_FLAG)) continue;
+      const auto& w = lineWords[i];
+      std::vector<uint32_t> cps;
+      std::vector<size_t> offsets;
+      const auto* start = reinterpret_cast<const uint8_t*>(w.c_str());
+      const auto* cursor = start;
+      while (*cursor) {
+        offsets.push_back(cursor - start);
+        cps.push_back(utf8NextCodepoint(&cursor));
+      }
+      // Only measured lower-case pairs; protect potential ligatures, AA and ABA.
+      if (cps.size() < 2 || cps.size() == 3) continue;
+      for (size_t j = 1; j < cps.size(); ++j) {
+        const auto a = cps[j-1], b = cps[j];
+        if (a == b || (j >= 2 && cps[j-2] == b) || (j+1 < cps.size() && cps[j+1] == a)) continue;
+        // A selected offset must survive the native renderer's f-ligatures.
+        if (a == 'f' && (b == 'f' || b == 'i' || b == 'l' || b == 'j' || b == 't')) continue;
+        const auto score = BitterSpacingScores::scoreForPair(a,b,16);
+        if (score) candidates.push_back({i,offsets[j],score});
+      }
+    }
+    std::stable_sort(candidates.begin(), candidates.end(),
+                     [](const Candidate& a, const Candidate& b) { return a.score > b.score; });
+    allocated = std::min<int>(spareSpace, candidates.size());
+    if (allocated) {
+      spacingMasks.resize(lineWordCount);
+      for (int k = 0; k < allocated; ++k) {
+        const auto& c = candidates[k];
+        auto& mask = spacingMasks[c.word];
+        if (mask.empty()) mask.assign(lineWords[c.word].size(), '\0');
+        mask[c.offset] = 1;
+      }
+    }
+  }
   const int justifyExtra = (effectiveAlignment == CssTextAlign::Justify && !isLastLine)
-                               ? computeJustifyExtra(spareSpace, actualGapCount)
+                               ? computeJustifyExtra(spareSpace - allocated, actualGapCount)
                                : 0;
+  int spacingRemainder = optimizeLine ? (spareSpace - allocated) % static_cast<int>(actualGapCount) : 0;
 
   // BiDi processing: reorder words with UAX#9 in full-line context.
   visualOrderScratch.clear();
@@ -1850,8 +1909,10 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
           }
           if (wordIdx + 1 < lineWordCount && effectiveAlignment == CssTextAlign::Justify && !isLastLine) {
             gap += justifyExtra;
+            if (spacingRemainder > 0) { ++gap; --spacingRemainder; }
           }
-          xpos += wordWidths[lastBreakAt + wordIdx] + gap;
+          const int letterExtra = spacingMasks.empty() ? 0 : std::count(spacingMasks[wordIdx].begin(), spacingMasks[wordIdx].end(), char(1));
+          xpos += wordWidths[lastBreakAt + wordIdx] + gap + letterExtra;
         }
       }
     }
@@ -1985,6 +2046,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
       return;
     }
     block->setShortHyphen(opticalMarginPixels != 0 && !blockStyle.isRtl && !hasRtlWord && !hasComplexWord);
+  block->setSpacingMasks(std::move(spacingMasks));
     processLine(std::move(block), lineVisibleOffset);
     return;
   }
@@ -2017,5 +2079,6 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     return;
   }
   block->setShortHyphen(opticalMarginPixels != 0 && !blockStyle.isRtl && !hasRtlWord && !hasComplexWord);
+  block->setSpacingMasks(std::move(spacingMasks));
   processLine(std::move(block), lineVisibleOffset);
 }

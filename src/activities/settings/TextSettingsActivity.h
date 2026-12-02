@@ -34,6 +34,7 @@ class TextSettingsActivity final : public UiTabListActivity {
     LineSpacing,
     WordSpacing,
     OpticalMargin,
+    LetterSpacingOptimization,
     ParaSpacing,
     ParaIndentation,
     Alignment,

@@ -1154,12 +1154,13 @@ void GfxRenderer::drawText(const int fontId, const int x, const int y, const Lai
   const int resolvedFontId = resolveTextFontId(fontId, text.text, style);
   std::string visual;
   const VisualText visualText = resolveLaidOutText(text, visual, baseDir, fontMap, resolvedFontId, style);
-  drawVisualText(fontId, resolvedFontId, x, y, visualText.text, visualText.shaped, black, style, tracking);
+  drawVisualText(fontId, resolvedFontId, x, y, visualText.text, visualText.shaped, black, style, tracking,
+                 !visualText.shaped && strcmp(visualText.text, text.text) == 0 ? text.spacingMask : nullptr);
 }
 
 void GfxRenderer::drawVisualText(const int fontId, const int resolvedFontId, const int x, const int y,
                                  const char* renderedText, const bool shapedText, const bool black,
-                                 const EpdFontFamily::Style style, const int8_t tracking) const {
+                                 const EpdFontFamily::Style style, const int8_t tracking, const char* spacingMask) const {
   // Baseline from the resolved font; when the string was redirected to the
   // fallback, the caller positioned this line with the REQUESTED font's
   // metrics (row bands, icon centering), so center the fallback's line box
@@ -1195,7 +1196,10 @@ void GfxRenderer::drawVisualText(const int fontId, const int resolvedFontId, con
   uint32_t cp;
   uint32_t prevCp = 0;
   shaping::PendingGlyph shaped;
-  while ((cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&textCursor)))) {
+  while (*textCursor) {
+    const size_t glyphOffset = textCursor - renderedText;
+    cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&textCursor));
+    if (!cp) break;
     if (shapedText && shaped.consume(cp)) continue;
     const bool isShapedGlyph = shapedText && shaping::isGlyphToken(cp);
     // RTL vowel marks (Hebrew niqqud, Arabic harakat) ride the combining-mark
@@ -1238,6 +1242,7 @@ void GfxRenderer::drawVisualText(const int fontId, const int resolvedFontId, con
     if (prevCp != 0) {
       const auto kernFP = kernUnlessShaped(font, prevCp, cp, style, shapedText);  // 4.4 fixed-point kern
       lastBaseX += fp4::toPixel(prevAdvanceFP + kernFP) + trackingUnlessShaped(prevCp, cp, tracking, shapedText);
+      if (spacingMask && spacingMask[glyphOffset]) ++lastBaseX;
     }
 
     lastBaseLeft = glyph ? glyph->left : 0;
@@ -3080,7 +3085,11 @@ int GfxRenderer::getTextAdvanceX(const int fontId, const LaidOutText& text, cons
   const int resolvedFontId = resolveTextFontId(fontId, text.text, style);
   std::string visual;
   const VisualText visualText = resolveLaidOutText(text, visual, baseDir, fontMap, resolvedFontId, style);
-  return measureVisualText(resolvedFontId, visualText.text, visualText.shaped, style, tracking, mode);
+  int advance = measureVisualText(resolvedFontId, visualText.text, visualText.shaped, style, tracking, mode);
+  if (text.spacingMask && !visualText.shaped && strcmp(visualText.text, text.text) == 0) {
+    for (size_t i = 0; text.text[i]; ++i) advance += text.spacingMask[i] != 0;
+  }
+  return advance;
 }
 
 int GfxRenderer::measureVisualText(const int resolvedFontId, const char* text, const bool shapedText,

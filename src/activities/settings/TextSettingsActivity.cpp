@@ -26,7 +26,7 @@ namespace {
 constexpr StrId TAB_NAME_IDS[] = {StrId::STR_FONT, StrId::STR_SIZE, StrId::STR_LAYOUT, StrId::STR_STYLE};
 
 constexpr StrId LAYOUT_ROW_NAME_IDS[] = {
-    StrId::STR_LINE_SPACING,          StrId::STR_WORD_SPACING, StrId::STR_OPTICAL_MARGIN, StrId::STR_EXTRA_SPACING,
+    StrId::STR_LINE_SPACING,          StrId::STR_WORD_SPACING, StrId::STR_OPTICAL_MARGIN, StrId::STR_LETTER_SPACING_OPTIMIZATION, StrId::STR_EXTRA_SPACING,
     StrId::STR_PARAGRAPH_INDENTATION, StrId::STR_ALIGNMENT,    StrId::STR_SCREEN_MARGIN};
 constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_EMBEDDED_STYLE_NO_PREVIEW, StrId::STR_TEXT_AA_NO_PREVIEW,
@@ -445,6 +445,11 @@ void TextSettingsActivity::confirmLayoutRow(int row) {
       SETTINGS.saveToFile();
       requestUpdate();
       break;
+    case LayoutRow::LetterSpacingOptimization:
+      SETTINGS.letterSpacingOptimization = !SETTINGS.letterSpacingOptimization;
+      SETTINGS.saveToFile();
+      requestUpdate();
+      break;
     case LayoutRow::ScreenMargin: {
       std::vector<std::string> options;
       options.reserve((MARGIN_MAX - MARGIN_MIN) / MARGIN_STEP + 1);
@@ -481,6 +486,8 @@ std::string TextSettingsActivity::layoutValueText(int row) const {
       return std::to_string(SETTINGS.wordSpacing) + "%";
     case LayoutRow::OpticalMargin:
       return I18N.get(SETTINGS.opticalMargin ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF);
+    case LayoutRow::LetterSpacingOptimization:
+      return I18N.get(SETTINGS.letterSpacingOptimization ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF);
     case LayoutRow::ScreenMargin:
       return std::to_string(SETTINGS.screenMargin);
 

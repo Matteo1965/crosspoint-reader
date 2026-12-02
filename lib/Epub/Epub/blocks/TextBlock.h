@@ -72,6 +72,7 @@ class TextBlock final : public Block {
   static constexpr uint8_t FLAG_FOCUS = 1;
   static constexpr uint8_t FLAG_DISPLAY = 2;
   static constexpr uint8_t FLAG_SHORT_HYPHEN = 4;
+  static constexpr uint8_t FLAG_SPACING_MASK = 8;
 
   uint16_t numWords = 0;
   uint16_t paragraphStartWord = UINT16_MAX;  // Visual index of the paragraph's first logical word.
@@ -80,6 +81,7 @@ class TextBlock final : public Block {
   bool focusPresent = false;
   bool displayPresent = false;
   bool shortHyphen = false;
+  std::vector<std::string> spacingMasks;
   bool isValid = true;
   // The ONLY allocation: makeUniqueNoThrow, so OOM yields an invalid block
   // instead of abort() (bare new is not nothrow with -fno-exceptions).
@@ -127,6 +129,7 @@ class TextBlock final : public Block {
   TextBlock(const TextBlock&) = delete;
   TextBlock& operator=(const TextBlock&) = delete;
 
+  void setSpacingMasks(std::vector<std::string> masks) { spacingMasks = std::move(masks); }
   void setShortHyphen(bool enabled) { shortHyphen = enabled; }
   void setBlockStyle(const BlockStyle& blockStyle) { this->blockStyle = blockStyle; }
   const BlockStyle& getBlockStyle() const { return blockStyle; }
@@ -166,7 +169,8 @@ class TextBlock final : public Block {
   // indexes the logical text: ParsedText never splits a word that has a
   // display form, but a corrupt cache could pair them.
   GfxRenderer::LaidOutText laidOutWord(const uint16_t i) const {
-    return {wordText(i), focusBoundary(i) > 0 ? nullptr : displayForm(i)};
+    return {wordText(i), focusBoundary(i) > 0 ? nullptr : displayForm(i),
+            i < spacingMasks.size() && !spacingMasks[i].empty() ? spacingMasks[i].data() : nullptr};
   }
   uint16_t wordTextLen(const uint16_t i) const {
     const uint16_t end = (i + 1 < numWords) ? textOffArr[i + 1] : textBytes;
