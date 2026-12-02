@@ -2,7 +2,9 @@
 
 #if CROSSPOINT_VECTOR_FONTS
 
+#ifndef HU_DISABLE_INDIC
 #include <IndicScripts.h>
+#endif
 #include <Logging.h>
 #include <MemoryManager.h>
 #include <OtTable.h>
@@ -357,7 +359,9 @@ void TtfEpdFont::setupFace(Face& f) {
   f.data.ligaturePairs = f.ligPairCount ? f.ligPairs : nullptr;
   f.data.ligaturePairCount = f.ligPairCount;
   f.data.kernHandler = &TtfEpdFont::kernThunk;
+#ifndef HU_DISABLE_INDIC
   f.data.shapeHandler = &TtfEpdFont::shapeThunk;
+#endif
 }
 
 void TtfEpdFont::flushFace(Face& f) {
@@ -657,6 +661,9 @@ int8_t TtfEpdFont::kernThunk(void* ctx, const uint32_t leftCp, const uint32_t ri
   return f->owner->faultKern(*f, leftCp, rightCp);
 }
 bool TtfEpdFont::shapeThunk(void* ctx, const char* utf8, std::string* out) {
+#ifdef HU_DISABLE_INDIC
+  return false;
+#else
   Face* f = static_cast<Face*>(ctx);
   TtfEpdFont* owner = f->owner;
   const uint8_t src = f->srcIndex;
@@ -676,6 +683,7 @@ bool TtfEpdFont::shapeThunk(void* ctx, const char* utf8, std::string* out) {
   // A failed init frees memory, which releases shaping state: never inside shape().
   if (!f->inited || (owner->master_ && !owner->master_->faces_[f - owner->faces_].ready)) owner->initFace(*f);
   return owner->shapers_[f - owner->faces_].shape(utf8, *out);
+#endif
 }
 
 int32_t TtfEpdFont::advanceThunk(void* ctx, const uint32_t glyph) {
