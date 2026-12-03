@@ -85,10 +85,8 @@ void drawMetalioDogear(const GfxRenderer& renderer) {
   const int left = renderer.getScreenWidth() - kDogearSize - kDogearCornerInset;
   for (int row = 0; row < kDogearSize; ++row) {
     for (int col = 0; col < kDogearSize; ++col) {
-      const int sy = row * 32 / kDogearSize;
-      const int sx = col * 32 / kDogearSize;
-      const uint8_t bits = NEW_DOGEAR_32x32[sy * 4 + sx / 8];
-      renderer.drawPixel(left + col, kDogearCornerInset + row, (bits & (1U << (7 - sx % 8))) != 0);
+      const uint8_t bits = METALIO_DOGEAR_40x40[row * 5 + col / 8];
+      renderer.drawPixel(left + col, kDogearCornerInset + row, (bits & (1U << (7 - col % 8))) != 0);
     }
   }
 }
