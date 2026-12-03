@@ -28,9 +28,15 @@
 #include "fontIds.h"
 
 void BaseTheme::setCheckboxRow(freeink::ui::ListItem& item, const bool checked) {
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  item.value = checked ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
+  item.toggle = false;
+  item.toggleChecked = false;
+#else
   item.value = nullptr;
   item.toggle = true;
   item.toggleChecked = checked;
+#endif
 }
 
 // Internal constants

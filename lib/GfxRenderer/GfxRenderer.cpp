@@ -1163,7 +1163,7 @@ void GfxRenderer::drawText(const int fontId, const int x, const int y, const cha
 
 void GfxRenderer::drawTextDither(int fontId, int x, int y, const char* text, Color color, EpdFontFamily::Style style) const {
   const int previous = textDitherInk_;
-  textDitherInk_ = color == Color::LightGray ? 4 : color == Color::DarkGray ? 8 : -1;
+  textDitherInk_ = color == Color::LightGray ? 7 : color == Color::DarkGray ? 8 : -1;
   drawText(fontId, x, y, text, color != Color::White, style);
   textDitherInk_ = previous;
 }

@@ -9,8 +9,13 @@ std::vector<uint8_t> readerFontPointSizes(const SdCardFontRegistry* registry, co
   if (registry && sdFamilyName && sdFamilyName[0] != '\0') {
     if (const auto* family = registry->findFamily(sdFamilyName)) {
       if (family->vector) {
-        std::vector<uint8_t> sizes(MAX_VECTOR_READER_POINT_SIZE - MIN_VECTOR_READER_POINT_SIZE + 1);
-        std::iota(sizes.begin(), sizes.end(), MIN_VECTOR_READER_POINT_SIZE);
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+        constexpr uint8_t minPoint = 14, maxPoint = 28;
+#else
+        constexpr uint8_t minPoint = MIN_VECTOR_READER_POINT_SIZE, maxPoint = MAX_VECTOR_READER_POINT_SIZE;
+#endif
+        std::vector<uint8_t> sizes(maxPoint - minPoint + 1);
+        std::iota(sizes.begin(), sizes.end(), minPoint);
         return sizes;
       }
       auto sizes = family->availableSizes();
