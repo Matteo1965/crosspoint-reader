@@ -111,6 +111,8 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   }
   // The displayed option list varies by board, so this setting uses a dynamic
   // display-index mapping and is skipped by the generic persistence loop.
+  doc["extraParagraphSpacingPercent"] = extraParagraphSpacingPercent;
+  doc["fixedDialogueSpacing"] = fixedDialogueSpacing;
   doc["longPressMenuFunction"] = longPressMenuFunction;
   doc["shortPwrBtn"] = shortPwrBtn;
   doc["doublePwrBtn"] = doublePwrBtn;
@@ -210,6 +212,9 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
     needsResave = true;
   }
 
+  extraParagraphSpacingPercent = doc["extraParagraphSpacingPercent"] | static_cast<uint8_t>(100);
+  if (extraParagraphSpacingPercent > 100 || extraParagraphSpacingPercent % 25) extraParagraphSpacingPercent = 100;
+  fixedDialogueSpacing = (doc["fixedDialogueSpacing"] | 0) ? 1 : 0;
   const auto indentSpaces = doc["paragraphIndentSpaces"];
   const bool hasSavedWidth = indentSpaces.is<int>();
   const int savedWidth = hasSavedWidth ? indentSpaces.as<int>() : 0;
@@ -355,7 +360,8 @@ ReaderRenderSpec CrossPointSettings::readerRenderSpec(const uint16_t viewportWid
   spec.wordSpacingPercent = std::clamp<uint8_t>(wordSpacing, WORD_SPACING_MIN, WORD_SPACING_MAX);
   spec.opticalMarginPixels = opticalMargin ? screenMargin : 0;
   spec.optimizeLetterSpacing = useLetterSpacingOptimization();
-  spec.extraParagraphSpacing = extraParagraphSpacing != 0;
+  spec.extraParagraphSpacing = extraParagraphSpacing ? extraParagraphSpacingPercent : 255;
+  spec.fixedDialogueSpacing = fixedDialogueSpacing != 0;
   spec.paragraphIndentSpaces = paragraphIndentSpaces;
   spec.paragraphAlignment = paragraphAlignment;
   spec.viewportWidth = viewportWidth;

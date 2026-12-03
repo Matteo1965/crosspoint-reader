@@ -93,6 +93,7 @@ class ParsedText {
   uint16_t opticalMarginPixels = 0;
   bool optimizeLetterSpacing = false;
   uint8_t paragraphIndentSpaces;
+  bool fixedDialogueSpacing;
   bool hyphenationEnabled;
   bool focusReadingEnabled;
   bool isNaturalAlign;
@@ -143,9 +144,10 @@ class ParsedText {
 
  public:
   explicit ParsedText(const bool hyphenationEnabled = false, const bool focusReadingEnabled = false,
-                      const BlockStyle& blockStyle = BlockStyle(), const uint8_t paragraphIndentSpaces = 2)
+                      const BlockStyle& blockStyle = BlockStyle(), const uint8_t paragraphIndentSpaces = 2, const bool fixedDialogueSpacing = false)
       : blockStyle(blockStyle),
         paragraphIndentSpaces(paragraphIndentSpaces),
+        fixedDialogueSpacing(fixedDialogueSpacing),
         hyphenationEnabled(hyphenationEnabled),
         focusReadingEnabled(focusReadingEnabled),
         isNaturalAlign(false),

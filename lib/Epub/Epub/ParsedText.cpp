@@ -1569,13 +1569,16 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
   size_t actualGapCount = 0;
   int totalNaturalGaps = 0;
 
+  const bool fixedFirstGap = fixedDialogueSpacing && !blockStyle.isRtl && lastBreakAt == 0 &&
+      lineWordCount > 1 && (lineWords[0] == "-" || lineWords[0] == "–" || lineWords[0] == "—") &&
+      !continuesVec[lastBreakAt + 1];
   for (size_t wordIdx = 0; wordIdx < lineWordCount; wordIdx++) {
     lineWordWidthSum += wordWidths[lastBreakAt + wordIdx];
     if (wordIdx == 0) continue;
     const size_t boundaryIdx = lastBreakAt + wordIdx;
     const bool isStretchableSpace =
         lineWords[wordIdx] == " " && wordIdx + 1 < lineWordCount && continuesVec[boundaryIdx + 1];
-    if (TokenBoundary::isJustifiableGap(continuesVec[boundaryIdx], isStretchableSpace)) {
+    if (!(fixedFirstGap && wordIdx == 1) && TokenBoundary::isJustifiableGap(continuesVec[boundaryIdx], isStretchableSpace)) {
       actualGapCount++;
     }
     if (continuesVec[boundaryIdx]) {
@@ -1864,7 +1867,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
                                                                     lineWordStyles[wordIdx]),
                                            wordSpacingPercent);
           }
-          if (wordIdx + 1 < lineWordCount && effectiveAlignment == CssTextAlign::Justify && !isLastLine) {
+          if (wordIdx + 1 < lineWordCount && !(fixedFirstGap && wordIdx == 0) && effectiveAlignment == CssTextAlign::Justify && !isLastLine) {
             gap += justifyExtra;
           }
           xpos -= gap;

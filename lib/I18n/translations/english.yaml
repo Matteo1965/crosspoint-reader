@@ -697,3 +697,15 @@ STR_PAGE_TURN_LONG_PRESS: "Page turn long press"
 STR_POWER_DOUBLE_CLICK: "Double click"
 
 STR_LETTER_SPACING_OPTIMIZATION: "Letter Spacing Optimization"
+
+STR_FIXED_DIALOGUE_SPACING: "Fixed Dialogue Spacing"
+
+STR_INDENT_SMALL: "Small"
+
+STR_INDENT_MEDIUM: "Medium"
+
+STR_INDENT_NORMAL: "Normal"
+
+STR_INDENT_LARGE: "Large"
+
+STR_INDENT_EXTRA_LARGE: "Extra Large"

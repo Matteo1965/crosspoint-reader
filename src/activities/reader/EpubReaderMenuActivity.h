@@ -3,18 +3,21 @@
 #include <I18n.h>
 
 #include <string>
+#include <functional>
 #include <vector>
 
-#include "activities/UiListActivity.h"
+#include "activities/UiTabListActivity.h"
 #include "components/OptionPopup.h"
 
-class EpubReaderMenuActivity final : public UiListActivity {
+class EpubReaderMenuActivity final : public UiTabListActivity {
  public:
   // Menu actions available from the reader menu.
   enum class MenuAction {
     SELECT_CHAPTER,
     FOOTNOTES,
     TEXT_SETTINGS,
+    BOOK_DESCRIPTION,
+    BOOK_METADATA,
     NIGHT_MODE,
     FRONTLIGHT,
     BLUETOOTH,
@@ -30,12 +33,16 @@ class EpubReaderMenuActivity final : public UiListActivity {
     GO_HOME,
     SYNC,
     DELETE_CACHE,
-    DICTIONARY
+    DICTIONARY,
+    MANUAL_DICTIONARY_SEARCH,
+    DICTIONARY_SETTINGS
   };
 
   struct MenuItem {
     MenuAction action;
     StrId labelId;
+    const char* customLabel = nullptr;
+    bool enabled = true;
   };
 
   static void toggleBluetooth();
@@ -44,7 +51,7 @@ class EpubReaderMenuActivity final : public UiListActivity {
   explicit EpubReaderMenuActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& title,
                                   const int currentPage, const int totalPages, const int bookProgressPercent,
                                   const uint8_t currentOrientation, const bool hasFootnotes, bool hasBookmarks,
-                                  bool hasClippings, MenuAction& selectedAction);
+                                  bool hasClippings, bool currentPageBookmarked, MenuAction& selectedAction);
 
   void onEnter() override;
   void onExit() override;
@@ -57,11 +64,19 @@ class EpubReaderMenuActivity final : public UiListActivity {
   // fixed-capacity array avoids any heap allocation for the row list. Labels
   // are set once in the constructor (buildMenuRowItems()); buildScreen()
   // only refreshes rows whose values reflect live state.
-  static constexpr size_t MAX_MENU_ITEMS = 19;
+  static constexpr size_t MAX_MENU_ITEMS = 20;
   freeink::ui::ListItem menuRowItems[MAX_MENU_ITEMS]{};
   void buildMenuRowItems();
 
-  int listCount() const override { return static_cast<int>(menuItems.size()); }
+  enum class Tab : uint8_t { Reading = 0, Book = 1, Count = 2 };
+  int listCount() const override { return static_cast<int>(activeItems().size()); }
+  int tabCount() const override { return static_cast<int>(Tab::Count); }
+  int activeTab() const override { return static_cast<int>(tab_); }
+  const char* tabLabel(int index) const override;
+  void onTabAction(int index) override;
+  void stepTab(int direction) override;
+  const std::vector<MenuItem>& activeItems() const;
+  void splitMenuItems();
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;
   // Popup input runs before any button or touch handling.
@@ -76,7 +91,16 @@ class EpubReaderMenuActivity final : public UiListActivity {
 
   // Fixed menu layout
   std::vector<MenuItem> menuItems;
+  std::vector<MenuItem> readingItems;
+  std::vector<MenuItem> bookItems;
+  Tab tab_ = Tab::Reading;
   MenuAction& selectedAction;
+  bool currentPageBookmarked = false;
+  std::vector<std::string> dictionaryOptionLabels;
+  std::vector<const char*> dictionaryOptionPointers;
+  std::function<void(uint8_t)> dictionarySetter;
+  uint8_t selectedDictionaryOption = 0;
+  std::string dictionaryRowLabel;
 
   OptionPopup optionPopup;
   std::string title = "Reader Menu";

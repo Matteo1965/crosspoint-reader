@@ -689,3 +689,15 @@ STR_TAPS_AND_GESTURES: "Érintések és gesztusok"
 STR_PAGE_TURN_LONG_PRESS: "Lapozás: hosszú gombnyomás"
 STR_POWER_DOUBLE_CLICK: "Dupla gombnyomás"
 STR_LETTER_SPACING_OPTIMIZATION: "Betűköz-optimalizálás"
+
+STR_FIXED_DIALOGUE_SPACING: "Fix párbeszédköz"
+
+STR_INDENT_SMALL: "Kicsi"
+
+STR_INDENT_MEDIUM: "Közepes"
+
+STR_INDENT_NORMAL: "Normál"
+
+STR_INDENT_LARGE: "Nagy"
+
+STR_INDENT_EXTRA_LARGE: "Extra nagy"

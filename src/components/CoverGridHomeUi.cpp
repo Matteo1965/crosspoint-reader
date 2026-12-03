@@ -11,6 +11,7 @@
 #include "MappedInputManager.h"
 #include "UITheme.h"
 #include "icons/blocks.h"
+#include "icons/picco_custom_48.h"
 #include "icons/book.h"
 #include "icons/folder.h"
 #include "icons/library.h"
@@ -284,6 +285,7 @@ void CoverGridHomeUi::drawGrid(UiScreen& screen) {
 
 void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
   static constexpr const uint8_t* ICONS[] = {FolderIcon, LibraryIcon, BlocksIcon, TransferIcon, Settings2Icon};
+  static constexpr const uint8_t* TOUCH_ICONS[] = {PiccoFolder48Icon, PiccoLibrary48Icon, PiccoBlocks48Icon, PiccoTransfer48Icon, PiccoSettings248Icon};
   int count = 0;
   for (int i = 0; i < 5; ++i) {
     if (i == 2 && slotTab == SlotTab::NONE) continue;
@@ -298,14 +300,14 @@ void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
   tabs.layout = fui::TabBarLayout::SpaceBetween;
   tabs.action = SELECT;
   tabs.inputMask = fui::InputTouch;
-  tabs.iconSize = 32;
+  tabs.iconSize = 48;
   tabs.iconPainterUserData = this;
   tabs.iconPainter = [](fui::DrawTarget&, fui::Rect iconRect, const fui::TabItem& tab, uint8_t, void* user) {
     const auto& self = *static_cast<CoverGridHomeUi*>(user);
     const int index = tab.value - static_cast<int>(self.books->size());
     const int icon = self.slotTab == SlotTab::NONE && index >= 2 ? index + 1 : index;
-    const uint8_t* bitmap = icon == 2 && self.slotTab == SlotTab::OPDS ? BookIcon : ICONS[icon];
-    self.renderer.drawIcon(bitmap, iconRect.x, iconRect.y, iconRect.width);
+    const uint8_t* bitmap = TOUCH_ICONS[icon];
+    self.renderer.drawIcon(bitmap, iconRect.x, iconRect.y, 48);
     return true;
   };
   // No pill fill; the underline marks the selected tab.
