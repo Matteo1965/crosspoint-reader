@@ -1910,7 +1910,8 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
                                                                     lineWordStyles[wordIdx]),
                                            wordSpacingPercent);
           }
-          if (wordIdx + 1 < lineWordCount && effectiveAlignment == CssTextAlign::Justify && !isLastLine) {
+          if (wordIdx + 1 < lineWordCount && !(fixedFirstGap && wordIdx == 0) &&
+              effectiveAlignment == CssTextAlign::Justify && !isLastLine) {
             gap += justifyExtra;
             if (spacingRemainder > 0) { ++gap; --spacingRemainder; }
           }
