@@ -49,17 +49,30 @@ ProgressiveJpeg::Pixels ProgressiveJpeg::decode(HalFile& file, int width, int he
   // Worst case 4:4:4/CMYK: padded coefficients + component buffers.
   const size_t padded = static_cast<size_t>((width + 31) & ~31) * ((height + 31) & ~31);
   const auto heap = HalMemory::getPsramHeap();
-  if (padded > 1500000 || padded * 13 + 128 * 1024 > heap.freeBytes ||
-      padded * 2 > heap.largestBlockBytes || !file.seek(0)) return {};
+  if (padded > 1500000 || padded * 15 + 128 * 1024 > heap.freeBytes ||
+      padded * 3 > heap.largestBlockBytes || !file.seek(0)) {
+    LOG_INF("PJPG", "Full decode skipped %dx%d (PSRAM free=%u largest=%u)", width, height, static_cast<unsigned>(heap.freeBytes), static_cast<unsigned>(heap.largestBlockBytes));
+    return {};
+  }
   Input in{&file};
   stbi_io_callbacks callbacks{readInput, skipInput, eofInput};
   int w = 0, h = 0, components = 0;
-  Pixels pixels(stbi_load_from_callbacks(&callbacks, &in, &w, &h, &components, 1));
+  // Decode RGB explicitly and convert in place. This also handles JPEGs
+  // whose grayscale shortcut would use only the luminance component.
+  Pixels pixels(stbi_load_from_callbacks(&callbacks, &in, &w, &h, &components, 3));
+  if (pixels && !in.failed && w == width && h == height) {
+    const size_t count = static_cast<size_t>(w) * h;
+    for (size_t i = 0; i < count; ++i) {
+      const size_t j = i * 3;
+      pixels[i] = static_cast<uint8_t>((77u * pixels[j] + 150u * pixels[j + 1] + 29u * pixels[j + 2] + 128u) >> 8);
+      if ((i & 65535u) == 65535u) vTaskDelay(1);
+    }
+  }
   if (!pixels || in.failed || w != width || h != height) {
     LOG_ERR("PJPG", "Full decode failed: %s", stbi_failure_reason());
     return {};
   }
-  LOG_INF("PJPG", "Full progressive JPEG decoded %dx%d", w, h);
+  LOG_INF("PJPG", "Full progressive JPEG decoded %dx%d, components=%d", w, h, components);
   return pixels;
 #else
   (void)file; (void)width; (void)height;

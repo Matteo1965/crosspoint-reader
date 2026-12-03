@@ -54,7 +54,7 @@ void EpubReaderMenuActivity::splitMenuItems() {
   constexpr MenuAction readingOrder[] = {
       MenuAction::SELECT_CHAPTER, MenuAction::FOOTNOTES, MenuAction::BOOKMARKS,
       MenuAction::TOGGLE_BOOKMARK, MenuAction::SAVE_CLIPPING, MenuAction::VIEW_CLIPPINGS,
-      MenuAction::FRONTLIGHT, MenuAction::AUTO_PAGE_TURN,
+      MenuAction::AUTO_PAGE_TURN,
       MenuAction::GO_TO_PERCENT, MenuAction::TEXT_SETTINGS, MenuAction::GO_HOME};
   constexpr MenuAction bookOrder[] = {
       MenuAction::BOOK_DESCRIPTION, MenuAction::BOOK_METADATA,
@@ -141,9 +141,6 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   items.push_back({MenuAction::TOGGLE_BOOKMARK, StrId::STR_TOGGLE_BOOKMARK});
   items.push_back({MenuAction::SAVE_CLIPPING, StrId::STR_SAVE_CLIPPING});
   items.push_back({MenuAction::VIEW_CLIPPINGS, StrId::STR_VIEW_CLIPPINGS, nullptr, hasClippings});
-  if (Frontlight.present() && !slideSwitchOwnsLight()) {
-    items.push_back({MenuAction::FRONTLIGHT, StrId::STR_FRONTLIGHT});
-  }
   if (bleturner::status().compiledIn && SETTINGS.ble.peerAddr[0] != '\0') {
     items.push_back({MenuAction::BLUETOOTH, StrId::STR_BT_PAGE_TURNER});
   }
@@ -330,7 +327,14 @@ void EpubReaderMenuActivity::buildScreen(UiScreen& screen) {
 #else
   props.labelText = screen.theme().bodyText;
 #endif
-  props.labelText.maxLines = 2;
+  props.labelText.maxLines = 1;
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  props.rowHeight = 48;
+  props.rowGap = 0;
+  props.rowStyles = fui::defaultListRowStyles();
+  props.rowStyles.disabled.foreground = fui::Paint::solid(fui::Color::LightGray);
+  props.rowStyles.explicitlySet = true;
+#endif
 #if FREEINK_DEVICE_PICCO
   props.rowHeight = 47;
 #endif
