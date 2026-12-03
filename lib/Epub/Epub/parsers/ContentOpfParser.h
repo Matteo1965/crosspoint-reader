@@ -20,6 +20,10 @@ class ContentOpfParser final : public Print {
     IN_BOOK_AUTHOR,
     IN_BOOK_LANGUAGE,
     IN_BOOK_IDENTIFIER,
+    IN_BOOK_DESCRIPTION,
+    IN_BOOK_PUBLISHER,
+    IN_BOOK_DATE,
+    IN_BOOK_SUBJECT,
     IN_META_TEXT,
     IN_MANIFEST,
     IN_SPINE,
@@ -86,6 +90,8 @@ class ContentOpfParser final : public Print {
   std::string title;
   std::string author;
   std::string language;
+  std::string description, publisher, date, identifier;
+  std::vector<std::string> subjects;
   std::string isbn;
   std::string asin;
   std::string series;
@@ -107,6 +113,10 @@ class ContentOpfParser final : public Print {
   ~ContentOpfParser() override;
 
   bool setup();
+
+  // Metadata-only reads deliberately stop feeding the OPF when </metadata>
+  // is reached; callers may accept that expected short write as success.
+  bool isMetadataComplete() const { return metadataComplete; }
 
   size_t write(uint8_t) override;
   size_t write(const uint8_t* buffer, size_t size) override;

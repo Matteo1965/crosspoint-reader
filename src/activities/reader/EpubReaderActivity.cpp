@@ -59,6 +59,7 @@
 #include "clippings/ClippingText.h"
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
+#include "BookInfoActivity.h"
 #include "components/icons/bookmark.h"
 #include "fontIds.h"
 #include "sync/SyncEngine.h"
@@ -1301,6 +1302,12 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
   };
 
   switch (action) {
+    case EpubReaderMenuActivity::MenuAction::BOOK_DESCRIPTION:
+    case EpubReaderMenuActivity::MenuAction::BOOK_METADATA:
+      startActivityForResult(std::make_unique<BookInfoActivity>(renderer, mappedInput, epub,
+        action == EpubReaderMenuActivity::MenuAction::BOOK_DESCRIPTION ? BookInfoActivity::Page::Description : BookInfoActivity::Page::Metadata),
+        [this](const ActivityResult&) { openReaderMenu(); });
+      break;
     case EpubReaderMenuActivity::MenuAction::SELECT_CHAPTER: {
       int tocIndex;
       // Release the section while the chapter list is up (mirrors the
@@ -1817,7 +1824,7 @@ void EpubReaderActivity::renderBook() {
     const int statusLane = SETTINGS.statusBarSpec().textLaneVisible(true)
                                ? std::max(0, statusBarHeight - BoardConfig::ACTIVE.statusBarOffsetY)
                                : statusBarHeight;
-    orientedMarginBottom += SETTINGS.verticalReaderMargin() + statusLane;
+    orientedMarginBottom += std::max(SETTINGS.verticalReaderMargin(), statusLane);
   }
 
   const uint16_t viewportWidth = renderer.getScreenWidth() - orientedMarginLeft - orientedMarginRight;

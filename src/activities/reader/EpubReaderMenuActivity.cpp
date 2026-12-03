@@ -163,9 +163,9 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
     items.push_back({MenuAction::SYNC, StrId::STR_SYNC_PROGRESS});
   }
   items.push_back({MenuAction::BOOK_DESCRIPTION, StrId::STR_TEXT_SETTINGS,
-                   I18N.getLanguage() == Language::HU ? "Fülszöveg" : "Description", false});
+                   I18N.getLanguage() == Language::HU ? "Fülszöveg" : "Description", true});
   items.push_back({MenuAction::BOOK_METADATA, StrId::STR_TEXT_SETTINGS,
-                   I18N.getLanguage() == Language::HU ? "Metaadatok" : "Metadata", false});
+                   I18N.getLanguage() == Language::HU ? "Metaadatok" : "Metadata", true});
   items.push_back({MenuAction::TEXT_SETTINGS, StrId::STR_TEXT_SETTINGS});
 }
 

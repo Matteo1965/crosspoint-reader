@@ -922,20 +922,10 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
   // Draw Battery
   const bool showBatteryPercentage = sb.showBatteryPercent;
 
-  if (sb.showBattery) {
-    GUI.drawBatteryLeft(renderer,
-                        Rect{leftClusterX + leftClusterWidth, textY, metrics.batteryWidth, metrics.batteryHeight},
-                        showBatteryPercentage);
-    int batteryWidth = metrics.batteryWidth + 2;
-
-    if (showBatteryPercentage) {
-      const uint16_t percentage = powerManager.getBatteryPercentage();
-      // width of icon + spacing + text for layout purposes
-      batteryWidth +=
-          batteryPercentSpacing + renderer.getTextWidth(SMALL_FONT_ID, (std::to_string(percentage) + "%").c_str());
-    }
-
-    leftClusterWidth += batteryWidth;
+  if (sb.showBattery && showBatteryPercentage) {
+    const std::string batteryText = std::to_string(powerManager.getBatteryPercentage()) + "%";
+    renderer.drawText(SMALL_FONT_ID, leftClusterX + leftClusterWidth, textY, batteryText.c_str());
+    leftClusterWidth += renderer.getTextWidth(SMALL_FONT_ID, batteryText.c_str());
   }
 
   // Draw Clock (any board whose RTC probe succeeded)

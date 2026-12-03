@@ -16,6 +16,13 @@ class ZipFile;
 
 class Epub {
  public:
+  struct BookInfo {
+    std::string title, author, language, description, publisher, date, identifier, series, seriesIndex;
+    std::vector<std::string> subjects;
+    std::string filename;
+    size_t fileSize = 0;
+  };
+  bool readBookInfo(BookInfo& info) const;
   struct SyncMetadata {
     std::string isbn;
     std::string asin;

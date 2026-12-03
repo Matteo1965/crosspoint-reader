@@ -696,6 +696,11 @@ void SettingsActivity::buildScreen(UiScreen& screen) {
   // maxLines also marks smallText as explicit so the list does not replace it with bodyText.
   props.labelText = screen.theme().bodyText;
   props.labelText.maxLines = 2;
+  if (section == SettingsSection::Display) {
+    props.rowHeight = 42;
+    props.rowGap = 0;
+    props.labelText.maxLines = 1;
+  }
   syncListViewport(screen, props);
   screen.list(props);
 }

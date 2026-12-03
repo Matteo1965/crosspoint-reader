@@ -719,6 +719,36 @@ bool Epub::loadMetadata(std::string& title, std::string& author) {
   return true;
 }
 
+bool Epub::readBookInfo(BookInfo& info) const {
+  info = {};
+  info.title = getTitle(); info.author = getAuthor(); info.language = getLanguage();
+  const auto slash = filepath.find_last_of('/');
+  info.filename = slash == std::string::npos ? filepath : filepath.substr(slash + 1);
+  HalFile source;
+  if (Storage.openFileForRead("EBP", filepath, source)) { info.fileSize = source.size(); source.close(); }
+  std::string opfPath;
+  if (!findContentOpfFile(&opfPath)) return false;
+  const std::string base = opfPath.substr(0, opfPath.find_last_of('/') + 1);
+  size_t opfSize = 0;
+  if (!getItemSize(opfPath, &opfSize)) return false;
+  ContentOpfParser parser(cachePath, base, opfSize, nullptr, true);
+  if (!parser.setup()) return false;
+  if (!readItemContentsToStream(opfPath, parser, 1024, true) && !parser.isMetadataComplete()) return false;
+  if (!parser.title.empty()) info.title = parser.title;
+  if (!parser.author.empty()) info.author = parser.author;
+  if (!parser.language.empty()) info.language = parser.language;
+  info.description = parser.description; info.publisher = parser.publisher; info.date = parser.date;
+  info.identifier = parser.identifier; info.series = parser.series; info.subjects = parser.subjects;
+  if (parser.seriesIndex.has_value()) {
+    info.seriesIndex = std::to_string(*parser.seriesIndex);
+    if (info.seriesIndex.find('.') != std::string::npos) {
+      while (!info.seriesIndex.empty() && info.seriesIndex.back() == '0') info.seriesIndex.pop_back();
+      if (!info.seriesIndex.empty() && info.seriesIndex.back() == '.') info.seriesIndex.pop_back();
+    }
+  }
+  return true;
+}
+
 bool Epub::loadSyncMetadata(SyncMetadata& metadata) {
   metadata = {};
 
