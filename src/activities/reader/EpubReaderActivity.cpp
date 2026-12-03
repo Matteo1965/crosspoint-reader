@@ -80,7 +80,7 @@ constexpr int PAGE_TURN_RATES[] = {1, 1, 3, 6, 12};
 constexpr float bookmarkProgressEpsilon = 0.0001f;
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
 constexpr int kDogearSize = 40;
-constexpr int kDogearCornerInset = 3;
+constexpr int kDogearCornerInset = 0;
 constexpr int kDogearTouchSize = 56;
 void drawMetalioDogear(const GfxRenderer& renderer) {
   const int left = renderer.getScreenWidth() - kDogearSize - kDogearCornerInset;
@@ -735,7 +735,12 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
 }
 
 void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
-  if (!section || currentPageFootnotes.empty()) return;
+  if (!section || currentPageFootnotes.empty()) {
+    showNoFootnotesMessage = true;
+    noFootnotesMessageTime = millis();
+    requestUpdate();
+    return;
+  }
   if (currentPageFootnotes.size() == 1) {
     navigateToHref(currentPageFootnotes[0].href, true);
     return;
@@ -868,6 +873,10 @@ void EpubReaderActivity::loop() {
   const auto touch =
       ReaderUtils::detectTouchPageTurn(renderer, mappedInput, ReaderUtils::isRtlBookLanguage(epub->getLanguage()));
 
+  if (showNoFootnotesMessage && millis() - noFootnotesMessageTime >= ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) {
+    showNoFootnotesMessage = false;
+    requestUpdate();
+  }
   if (showBookmarkMessage && (millis() - bookmarkMessageTime) >= ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) {
     showBookmarkMessage = false;
     requestUpdate();
@@ -2124,6 +2133,9 @@ void EpubReaderActivity::renderBook() {
     ScreenshotUtil::takeScreenshot(renderer);
   }
 
+  if (showNoFootnotesMessage) {
+    GUI.drawPopup(renderer, I18N.getLanguage() == Language::HU ? "Ezen az oldalon nincs lábjegyzet." : "No footnotes on this page.");
+  }
   if (showBookmarkMessage) {
     GUI.drawPopup(renderer, bookmarkRemoved ? tr(STR_BOOKMARK_REMOVED) : tr(STR_BOOKMARK_ADDED));
   }

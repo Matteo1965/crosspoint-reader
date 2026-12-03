@@ -51,6 +51,8 @@ class EpubReaderActivity final : public ReaderActivity {
   static constexpr uint8_t MAX_PAGE_LOAD_RETRIES = 3;
   bool automaticPageTurnActive = false;
   bool showBookmarkMessage = false;
+  bool showNoFootnotesMessage = false;
+  unsigned long noFootnotesMessageTime = 0;
   bool showDictionaryMessage = false;
   unsigned long dictionaryMessageTime = 0UL;
   bool showFontDamagedMessage = false;

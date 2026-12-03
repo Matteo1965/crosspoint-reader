@@ -301,7 +301,7 @@ void BaseTheme::applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::Head
   // (passive frames), while the uiScale FONT_SMALL is for list subtitles.
   status.battery.text.font = freeink::ui::GfxRendererTarget::FONT_LABEL;
 
-  status.showBattery = true;
+  status.showBattery = false;
   const uint16_t percentage = powerManager.getBatteryPercentage();
   status.battery.percent = static_cast<uint8_t>(percentage > 100 ? 100 : percentage);
   status.battery.charging = gpio.isUsbConnected();
@@ -312,9 +312,9 @@ void BaseTheme::applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::Head
     snprintf(percentText, sizeof(percentText), "%u%%", static_cast<unsigned>(percentage));
     status.battery.label = percentText;
   }
-  status.battery.glyphWidth = 16;
-  status.battery.glyphHeight = 12;
-  status.battery.gap = batteryPercentSpacing;
+  status.battery.glyphWidth = 0;
+  status.battery.glyphHeight = 0;
+  status.battery.gap = 0;
   status.batteryLeft = false;
   status.edgeInset = static_cast<int16_t>(headerStatusInset());
 
@@ -473,6 +473,12 @@ void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* t
     props.styles.normal.borderWidth = tokens.headerUnderline;
   }
   fui::header(ui.frame, band, props);
+  if (props.status.battery.label) {
+    const char* percent = props.status.battery.label;
+    const int width = renderer.getTextWidth(SMALL_FONT_ID, percent);
+    const int y = band.y + (props.status.stripHeight - renderer.getLineHeight(SMALL_FONT_ID)) / 2;
+    renderer.drawText(SMALL_FONT_ID, band.x + band.width - props.status.edgeInset - width, y, percent);
+  }
 }
 
 void BaseTheme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel) const {

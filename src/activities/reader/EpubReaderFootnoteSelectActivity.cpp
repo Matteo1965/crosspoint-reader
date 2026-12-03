@@ -68,6 +68,18 @@ void EpubReaderFootnoteSelectActivity::loop() {
 
   if (footnoteLinks.empty()) return;
 
+  int tx = 0, ty = 0;
+  if (mappedInput.wasScreenTapped(tx, ty)) {
+    for (size_t i = 0; i < footnoteLinks.size(); ++i) {
+      const auto* link = footnoteLinks[i].link;
+      const int x = marginLeft + link->x, y = marginTop + link->y;
+      if (tx >= x - 8 && tx < x + link->width + 8 && ty >= y - 8 && ty < y + link->height + 8) {
+        selected = static_cast<int>(i);
+        performJump();
+        return;
+      }
+    }
+  }
   const bool hasNext = selected + 1 < static_cast<int>(footnoteLinks.size());
   const unsigned long now = millis();
   const bool repeat =
@@ -76,11 +88,11 @@ void EpubReaderFootnoteSelectActivity::loop() {
                         (repeat && mappedInput.isPressed(MappedInputManager::Button::ScreenLeft));
   const bool moveRight = mappedInput.wasPressed(MappedInputManager::Button::ScreenRight) ||
                          (repeat && mappedInput.isPressed(MappedInputManager::Button::ScreenRight));
-  if ((moveLeft || mappedInput.wasPressed(MappedInputManager::Button::ScreenUp)) && selected > 0) {
+  if ((moveLeft || mappedInput.wasPressed(MappedInputManager::Button::ScreenUp) || mappedInput.wasPressed(MappedInputManager::Button::PageBack)) && selected > 0) {
     selected--;
     if (moveLeft) lastHorizontalMoveTime = now;
     requestUpdate();
-  } else if ((moveRight || mappedInput.wasPressed(MappedInputManager::Button::ScreenDown)) && hasNext) {
+  } else if ((moveRight || mappedInput.wasPressed(MappedInputManager::Button::ScreenDown) || mappedInput.wasPressed(MappedInputManager::Button::PageForward)) && hasNext) {
     selected++;
     if (moveRight) lastHorizontalMoveTime = now;
     requestUpdate();
@@ -117,8 +129,9 @@ bool EpubReaderFootnoteSelectActivity::drawHighlightWithSnapshot() {
   snapshotH = static_cast<int16_t>(hh);
   snapshotIdx = saved ? selected : -1;
 
-  renderer.fillRectDither(x, y, link->width, link->height, Color::LightGray, GfxRenderer::DitherMode::PreserveInk);
-  renderer.drawRect(x - 2, y - 2, link->width + 4, link->height + 4, true);
+  renderer.fillRect(hx, hy, hw, hh, true);
+  const char* number = footnoteLinks[selected].footnote->number;
+  if (number[0]) renderer.drawText(SETTINGS.getReaderFontId(), x, y - 1, number, false);
   return saved;
 }
 

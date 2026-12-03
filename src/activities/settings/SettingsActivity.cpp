@@ -697,7 +697,7 @@ void SettingsActivity::buildScreen(UiScreen& screen) {
   props.labelText = screen.theme().bodyText;
   props.labelText.maxLines = 2;
   if (section == SettingsSection::Display) {
-    props.rowHeight = 42;
+    props.rowHeight = 48;
     props.rowGap = 0;
     props.labelText.maxLines = 1;
   }
