@@ -332,6 +332,7 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
 
   LOG_DBG("CPS", "Settings loaded from file");
 
+  screenMargin = SCREEN_MARGIN_VALUES[screenMarginIndex(screenMargin)];
   return true;
 }
 

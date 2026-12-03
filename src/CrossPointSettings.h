@@ -297,7 +297,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t extraParagraphSpacing = 1;
   uint8_t extraParagraphSpacingPercent = 100;
   uint8_t fixedDialogueSpacing = 0;
-  int verticalReaderMargin() const { return screenMargin > 5 ? screenMargin - 5 : 0; }
+  int verticalReaderMargin() const { return screenMargin > 10 ? screenMargin - 10 : 0; }
   uint8_t paragraphIndentSpaces = 2;
   static constexpr uint8_t WORD_SPACING_MIN = 50;
   static constexpr uint8_t WORD_SPACING_MAX = 100;
@@ -350,9 +350,18 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t hyphenationEnabled = 0;
 
   // Reader screen margin settings
-  static constexpr uint8_t SCREEN_MARGIN_MIN = 5;
-  static constexpr uint8_t SCREEN_MARGIN_MAX = 40;
+  static constexpr uint8_t SCREEN_MARGIN_MIN = 10;
+  static constexpr uint8_t SCREEN_MARGIN_MAX = 36;
   static constexpr uint8_t SCREEN_MARGIN_STEP = 5;
+  static constexpr uint8_t SCREEN_MARGIN_VALUES[8] = {10, 14, 18, 22, 24, 28, 32, 36};
+  static int screenMarginIndex(int value) {
+    int best = 0;
+    for (int i = 1; i < 8; ++i) {
+      int a = value - SCREEN_MARGIN_VALUES[i], b = value - SCREEN_MARGIN_VALUES[best];
+      if ((a < 0 ? -a : a) < (b < 0 ? -b : b)) best = i;
+    }
+    return best;
+  }
   uint8_t screenMargin = SCREEN_MARGIN_MIN;
   // OPDS download destination folder ("" = SD root). Global; edited from the
   // OPDS server list. Persisted via a category-less SettingInfo::String in

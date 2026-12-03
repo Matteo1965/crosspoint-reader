@@ -77,6 +77,7 @@ class GfxRenderer {
   const HiResIcon* hiResIcon(const uint8_t* bits, int size) const;
 #endif
   mutable bool uiScaleActive_ = false;
+  mutable int textDitherInk_ = -1;
   int sp(const int v) const { return static_cast<int>(lroundf(static_cast<float>(v) * uiScale_)); }
   int lp(const int v) const { return static_cast<int>(lroundf(static_cast<float>(v) / uiScale_)); }
   // Line widths never scale below one physical pixel.
@@ -484,6 +485,8 @@ class GfxRenderer {
   void drawText(int fontId, int x, int y, const char* text, bool black = true,
                 EpdFontFamily::Style style = EpdFontFamily::REGULAR,
                 BidiUtils::BidiBaseDir baseDir = BidiUtils::BidiBaseDir::AUTO, int8_t tracking = 0) const;
+
+  void drawTextDither(int fontId, int x, int y, const char* text, Color color, EpdFontFamily::Style style) const;
 
   // A word as layout measured it: `text` is its logical form, which picks the
   // font as for any string, and `display` the form resolveForDisplay() made

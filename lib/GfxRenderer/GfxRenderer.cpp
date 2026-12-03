@@ -687,6 +687,27 @@ void GfxRenderer::drawGlyphBitmap(const uint8_t* bitmap, const int width, const 
     return;
   }
 #endif
+  if (textDitherInk_ >= 0 && mode == BW && state) {
+    for (int y = std::max(0, clip.top); y < std::min(height, clip.bottom); ++y) {
+      for (int x = std::max(0, clip.left); x < std::min(width, clip.right); ++x) {
+        const int pos = y * width + x;
+        const int coverage = twoBit ? (bitmap[pos >> 2] >> (6 - (pos & 3) * 2)) & 3
+                                    : ((bitmap[pos >> 3] >> (7 - (pos & 7))) & 1) * 3;
+        if (!coverage) continue;
+        const int lx = frame.x + x * frame.dxX + y * frame.dyX;
+        const int ly = frame.y + x * frame.dxY + y * frame.dyY;
+#if CROSSPOINT_GRAY_UI
+        if (grayFrameActive_ && !_stripActive) {
+          grayBlend(lx, ly, textDitherInk_, coverage * 256 / 3);
+          continue;
+        }
+#endif
+        const int threshold = ((lx & 1) * 2 + (ly & 1)) * 12;
+        if (textDitherInk_ * coverage > threshold) drawPixel(lx, ly, true);
+      }
+    }
+    return;
+  }
   glyphBitmap::draw(bitmap, width, height, twoBit, plane, state, target, clip);
 #if CROSSPOINT_GRAY_UI
   if (grayFrameActive_ && mode == BW && !_stripActive) {
@@ -1138,6 +1159,13 @@ void GfxRenderer::drawText(const int fontId, const int x, const int y, const cha
   std::string visual;
   const VisualText visualText = resolveVisualText(text, visual, baseDir, fontMap, resolvedFontId, style);
   drawVisualText(fontId, resolvedFontId, x, y, visualText.text, visualText.shaped, black, style, tracking);
+}
+
+void GfxRenderer::drawTextDither(int fontId, int x, int y, const char* text, Color color, EpdFontFamily::Style style) const {
+  const int previous = textDitherInk_;
+  textDitherInk_ = color == Color::LightGray ? 4 : color == Color::DarkGray ? 8 : -1;
+  drawText(fontId, x, y, text, color != Color::White, style);
+  textDitherInk_ = previous;
 }
 
 void GfxRenderer::drawText(const int fontId, const int x, const int y, const LaidOutText& text, const bool black,
