@@ -4,6 +4,7 @@
 #include <GfxRenderer.h>
 #include <HalStorage.h>
 #include <JPEGDEC.h>
+#include <ProgressiveJpeg.h>
 #include <Logging.h>
 #include <Memory.h>
 
@@ -441,7 +442,7 @@ bool JpegToFramebufferConverter::decodeToFramebuffer(const std::string& imagePat
 
   bool isProgressive = jpeg->getJPEGType() == JPEG_MODE_PROGRESSIVE;
   if (isProgressive) {
-    LOG_INF("JPG", "Progressive JPEG detected - decoding DC coefficients only (lower quality)");
+    LOG_INF("JPG", "Progressive JPEG detected");
   }
 
   // Calculate overall target scale
@@ -462,6 +463,53 @@ bool JpegToFramebufferConverter::decodeToFramebuffer(const std::string& imagePat
 
     destWidth = (int)(visibleWidth * targetScale);
     destHeight = (int)(visibleHeight * targetScale);
+  }
+
+  // Full progressive decode before the legacy DC-only fallback.
+  if (isProgressive && destWidth > 0 && destHeight > 0) {
+    HalFile source;
+    ProgressiveJpeg::Pixels pixels;
+    if (Storage.openFileForRead("PJPG", imagePath, source)) {
+      pixels = ProgressiveJpeg::decode(source, srcWidth, srcHeight);
+      source.close();
+    }
+    if (pixels) {
+      PixelCache cache;
+      bool caching = !config.cachePath.empty() &&
+                     cache.begin(config.cachePath, destWidth, destHeight, config.x, config.y, 1);
+      DirectPixelWriter pw;
+      pw.init(renderer);
+      DirectCacheWriter cw;
+      uint32_t lastYield = millis();
+      const int left = static_cast<int>(srcWidth * cropX / 2);
+      const int top = static_cast<int>(srcHeight * cropY / 2);
+      for (int y = 0; y < destHeight; ++y) {
+        ImageToFramebufferDecoder::yieldDuringDecode(lastYield);
+        const int sy = top + static_cast<int>(static_cast<int64_t>(y) * visibleHeight / destHeight);
+        const int outY = config.y + y;
+        const bool onScreenY = outY >= 0 && outY < ctx.screenHeight;
+        if (onScreenY) pw.beginRow(outY);
+        if (caching) {
+          caching = cache.advanceTo(y);
+          if (caching) {
+            cw.init(cache.buffer, cache.bytesPerRow, cache.bandRows, cache.originX);
+            cw.beginRow(outY, config.y + cache.bandStart);
+          }
+        }
+        for (int x = 0; x < destWidth; ++x) {
+          const int sx = left + static_cast<int>(static_cast<int64_t>(x) * visibleWidth / destWidth);
+          const int outX = config.x + x;
+          const uint8_t gray = pixels[static_cast<size_t>(sy) * srcWidth + sx];
+          // Cache shared images in image-local dither phase, independent of placement.
+          const uint8_t value = config.useDithering ? applyBayerDither4Level(gray, x, y) : gray / 85;
+          if (onScreenY && outX >= 0 && outX < ctx.screenWidth) pw.writePixel(outX, value);
+          if (caching) cw.writePixel(outX, value);
+        }
+      }
+      if (caching) cacheWritten = cache.finalize();
+      return true;
+    }
+    LOG_INF("PJPG", "Full decode unavailable; using legacy DC fallback");
   }
 
   // Choose JPEGDEC built-in scaling for coarse downscaling.
