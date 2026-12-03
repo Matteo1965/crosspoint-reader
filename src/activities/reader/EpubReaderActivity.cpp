@@ -59,6 +59,7 @@
 #include "clippings/ClippingText.h"
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
+#include "components/icons/bookmark.h"
 #include "fontIds.h"
 #include "sync/SyncEngine.h"
 #include "util/BookmarkUtil.h"
@@ -76,6 +77,22 @@ bool xteinkClassPanel() {
 
 constexpr int PAGE_TURN_RATES[] = {1, 1, 3, 6, 12};
 constexpr float bookmarkProgressEpsilon = 0.0001f;
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+constexpr int kDogearSize = 40;
+constexpr int kDogearCornerInset = 3;
+constexpr int kDogearTouchSize = 56;
+void drawMetalioDogear(const GfxRenderer& renderer) {
+  const int left = renderer.getScreenWidth() - kDogearSize - kDogearCornerInset;
+  for (int row = 0; row < kDogearSize; ++row) {
+    for (int col = 0; col < kDogearSize; ++col) {
+      const int sy = row * 32 / kDogearSize;
+      const int sx = col * 32 / kDogearSize;
+      const uint8_t bits = NEW_DOGEAR_32x32[sy * 4 + sx / 8];
+      renderer.drawPixel(left + col, kDogearCornerInset + row, (bits & (1U << (7 - sx % 8))) != 0);
+    }
+  }
+}
+#endif
 constexpr int CLIP_SELECTION_PAGE_WINDOW = 3;
 
 // Word i's font: headings and CSS font-size runs can differ from the section font.
@@ -886,6 +903,21 @@ void EpubReaderActivity::loop() {
     return;
   }
 
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  if (!atEndOfBook && section && mappedInput.hasTouch() && SETTINGS.touchReaderControls) {
+    int tapX = 0, tapY = 0;
+    if (mappedInput.wasScreenTapped(tapX, tapY) &&
+        tapX >= renderer.getScreenWidth() - kDogearTouchSize && tapX < renderer.getScreenWidth() &&
+        tapY >= 0 && tapY < kDogearTouchSize) {
+      automaticPageTurnActive = false;
+      pendingManualTurn = 0;
+      addBookmark();
+      showBookmarkMessage = false;
+      haptic_feedback::touchAction();
+      return;
+    }
+  }
+#endif
   int selectionX = 0;
   int selectionY = 0;
   if (!atEndOfBook && SETTINGS.touchReaderControls && mappedInput.wasScreenLongPress(selectionX, selectionY)) {
@@ -2666,8 +2698,16 @@ void EpubReaderActivity::renderStatusBar() const {
     title = epub ? epub->getTitle() : "";
   }
 
-  GUI.drawStatusBar(renderer, bookProgress, currentPage, pageCount, title, 0, textYOffset, true, currentPageBookmarked,
+  GUI.drawStatusBar(renderer, bookProgress, currentPage, pageCount, title, 0, textYOffset, true,
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+                    false,
+#else
+                    currentPageBookmarked,
+#endif
                     section ? section->isBuilding() : false);
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  if (currentPageBookmarked) drawMetalioDogear(renderer);
+#endif
 }
 
 // ---------------------------------------------------------------------------
