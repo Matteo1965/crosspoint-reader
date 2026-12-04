@@ -355,7 +355,7 @@ inline void buildFontOptions(SettingInfo& s, const SdCardFontRegistry* registry)
 template <typename Wants, typename Visit>
 void forEachSetting(const SdCardFontRegistry* registry, const std::vector<DictionaryEntry>* dictionaries, Wants wants,
                     Visit visit) {
-  bool dictionaryPending = dictionaries && !dictionaries->empty();
+  bool dictionaryPending = dictionaries != nullptr;
   const auto visitDictionary = [&] {
     dictionaryPending = false;
     if (!wants(DICTIONARY_SETTING_KEY)) return;
@@ -381,8 +381,8 @@ void forEachSetting(const SdCardFontRegistry* registry, const std::vector<Dictio
 inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* registry = nullptr,
                                                 const std::vector<DictionaryEntry>* dictionaries = nullptr) {
   std::vector<SettingInfo> v;
-  // Room for every base entry and the dictionary, so the list never reallocates.
-  v.reserve(countBaseSettings() + (dictionaries && !dictionaries->empty() ? 1 : 0));
+  // Keep a dictionary picker on the Reader tab even when the SD card has no valid dictionary.
+  v.reserve(countBaseSettings() + (dictionaries ? 1 : 0));
   forEachSetting(
       registry, dictionaries, [](const char*) { return true; }, [&v](SettingInfo& s) { v.push_back(std::move(s)); });
   return v;
