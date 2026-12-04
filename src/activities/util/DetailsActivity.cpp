@@ -15,6 +15,7 @@
 #include "activities/reader/DictionaryDefinitionActivity.h"
 #include "components/CatalogScreens.h"
 #include "components/UITheme.h"
+#include "fontIds.h"
 #include "util/DictHtmlPages.h"
 #include "util/HtmlToPlainText.h"
 
@@ -52,7 +53,8 @@ bool DetailsActivity::needsLayout() const {
 void DetailsActivity::layoutDescription() {
   pages.clear();
   laidOutRect = descriptionRect;
-  if (!buildDictionaryHtmlPages(renderer, spec.description, static_cast<uint16_t>(descriptionRect.width),
+  if (!buildDictionaryHtmlPages(renderer, spec.description, NOTOSERIF_14_FONT_ID,
+                                static_cast<uint16_t>(descriptionRect.width),
                                 static_cast<uint16_t>(descriptionRect.height), pages) ||
       pages.empty()) {
     LOG_INF("DETAILS", "Styled description unavailable; using plain text");
