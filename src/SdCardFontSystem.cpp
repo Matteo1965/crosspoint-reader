@@ -891,6 +891,7 @@ bool SdCardFontSystem::loadUiTtf(const SdCardFontFamilyInfo& family, GfxRenderer
     auto font = makeUniqueNoThrow<TtfEpdFont>();
     if (!font) return false;
     const uint8_t size = kUiFontSizes[i].pointSize;
+    if (i == 0) font->setRegularWeight(400 + 100 * SETTINGS.uiFontWeightIndex);
     bool ok;
     if (i == 0) {
       addTtfSources(*font, uiTtfSources_);

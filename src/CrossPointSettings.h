@@ -407,6 +407,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // empty = the built-in UI font. Bound to the UI font slots at boot and on
   // change. Independent of the reader font above.
   char uiFontFamilyName[SdCardFontRegistry::FAMILY_NAME_CAPACITY] = "";
+  // 0=400, 1=500, 2=600 (default), 3=700, 4=800. Only TTF UI fonts.
+  uint8_t uiFontWeightIndex = 2;
   // Dictionary folder name under /dictionaries (empty = no dictionary).
   // Sized to DictionaryRegistry::MAX_NAME_BYTES (checked in SettingsList.h):
   // a UTF-8 folder name can take 2 or 3 bytes per character.

@@ -76,17 +76,17 @@ void TtfEpdFont::resolveFaces() {
 
   // regular
   faces_[Regular].srcIndex = Regular;
-  faces_[Regular].weight = 400;
+  faces_[Regular].weight = regularWeight_;
   faces_[Regular].wantItalic = false;
 
   // bold
   faces_[Bold].srcIndex = haveB ? Bold : Regular;
-  faces_[Bold].weight = haveB ? 400 : 700;
+  faces_[Bold].weight = haveB ? 400 : std::max(700, regularWeight_);
   faces_[Bold].wantItalic = false;
 
   // italic
   faces_[Italic].srcIndex = haveI ? Italic : Regular;
-  faces_[Italic].weight = 400;
+  faces_[Italic].weight = regularWeight_;
   faces_[Italic].wantItalic = !haveI;  // oblique/axis only when using the roman source
 
   // bold-italic: dedicated file > bold-of-italic-file > italic-of-bold-file > roman
@@ -97,7 +97,7 @@ void TtfEpdFont::resolveFaces() {
     bi.wantItalic = false;
   } else if (haveI) {
     bi.srcIndex = Italic;
-    bi.weight = 700;  // wght axis / faux bold on the italic design
+    bi.weight = std::max(700, regularWeight_);  // wght axis / faux bold on the italic design
     bi.wantItalic = false;
   } else if (haveB) {
     bi.srcIndex = Bold;
@@ -105,7 +105,7 @@ void TtfEpdFont::resolveFaces() {
     bi.wantItalic = true;  // oblique on the bold design
   } else {
     bi.srcIndex = Regular;
-    bi.weight = 700;
+    bi.weight = std::max(700, regularWeight_);
     bi.wantItalic = true;
   }
 }

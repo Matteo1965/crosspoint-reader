@@ -33,6 +33,7 @@ enum class SettingAction {
   Plugins,
   KeyboardLayouts,
   UiFont,
+  UiFontWeight,
   HomeButton,
   ControlsPower,
   ControlsFront,

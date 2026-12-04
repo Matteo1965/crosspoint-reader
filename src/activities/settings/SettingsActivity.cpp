@@ -173,7 +173,12 @@ void SettingsActivity::rebuildSettings() {
     }
     const bool isUiTheme = setting.nameId == StrId::STR_UI_THEME;
     settings.push_back(std::move(setting));
-    if (isUiTheme) addAction(SettingsSection::Display, StrId::STR_UI_FONT, SettingAction::UiFont);
+    if (isUiTheme) {
+      addAction(SettingsSection::Display, StrId::STR_UI_FONT, SettingAction::UiFont);
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+      addAction(SettingsSection::Display, StrId::STR_UI_FONT, SettingAction::UiFontWeight);
+#endif
+    }
   }
 
   if (section == SettingsSection::Controls && controlsGroup == ControlsGroup::Front) {
@@ -239,7 +244,9 @@ void SettingsActivity::rebuildRowItems() {
   rowItems_.reserve(settings.size());
   for (size_t i = 0; i < settings.size(); i++) {
     fui::ListItem item;
-    item.label = I18N.get(settings[i].nameId);
+    item.label = settings[i].action == SettingAction::UiFontWeight
+                     ? (I18N.getLanguage() == Language::HU ? "UI-betűvastagság" : "UI font weight")
+                     : I18N.get(settings[i].nameId);
     item.actionValue = static_cast<int16_t>(i);
     rowItems_.push_back(item);
   }
@@ -496,6 +503,28 @@ void SettingsActivity::toggleSelectedSetting() {
                                  rebuildSettings();
                                });
         break;
+      case SettingAction::UiFontWeight: {
+#if CROSSPOINT_VECTOR_FONTS
+        const char* const weights[] = {"400 - Normal", "500 - Medium", "600 - SemiBold",
+                                      "700 - Bold", "800 - ExtraBold"};
+        optionPopup.show(I18N.getLanguage() == Language::HU ? "UI-betűvastagság" : "UI font weight",
+                         weights, 5, SETTINGS.uiFontWeightIndex, [this](const int idx) {
+                           if (idx < 0 || idx > 4 || SETTINGS.uiFontWeightIndex == idx) return;
+                           SETTINGS.uiFontWeightIndex = static_cast<uint8_t>(idx);
+                           SETTINGS.saveToFile();
+                           {
+                             RenderLock lock;
+                             char selected[sizeof(SETTINGS.uiFontFamilyName)];
+                             snprintf(selected, sizeof(selected), "%s", SETTINGS.uiFontFamilyName);
+                             sdFontSystem.applyUiFont(renderer, selected);
+                             resetUi();
+                           }
+                           rebuildSettings();
+                         });
+        requestUpdate();
+#endif
+        return;
+      }
       case SettingAction::UiFont: {
         const auto& families = sdFontSystem.registry().getFamilies();
         std::vector<std::string> options;
@@ -621,6 +650,10 @@ void SettingsActivity::openSleepTimeoutPicker() {
 }
 
 std::string SettingsActivity::settingValueText(const SettingInfo& setting) {
+  if (setting.action == SettingAction::UiFontWeight) {
+    static constexpr const char* values[] = {"400", "500", "600", "700", "800"};
+    return values[SETTINGS.uiFontWeightIndex < 5 ? SETTINGS.uiFontWeightIndex : 2];
+  }
   if (setting.action == SettingAction::UiFont) {
     const char* name = sdFontSystem.activeUiFontName();
     return name[0] == '\0' ? tr(STR_DEFAULT_VALUE) : name;
