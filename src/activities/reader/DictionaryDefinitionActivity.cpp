@@ -167,7 +167,6 @@ void DictionaryDefinitionActivity::onEnter() {
   Activity::onEnter();
   // CPHUN-224: dictionary body is Noto Serif 14; if a bold/italic face lacks
   // an uncommon Unicode glyph, render that glyph with the Regular face.
-  renderer.setMissingGlyphFallbackFont(NOTOSERIF_14_FONT_ID);
   initialLayoutFailed = !prepareDefinition(content);
   if (initialLayoutFailed) {
     content.lines.clear();
@@ -192,7 +191,6 @@ bool DictionaryDefinitionActivity::prepareDefinition(Definition& next, const boo
 }
 
 void DictionaryDefinitionActivity::onExit() {
-  renderer.clearMissingGlyphFallbackFont();
   Activity::onExit();
   if (auto* fcm = renderer.getFontCacheManager()) {
     fcm->releaseSdFontCaches();
