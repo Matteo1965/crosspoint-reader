@@ -227,8 +227,7 @@ bool buildDictionaryHtmlPages(GfxRenderer& renderer, const std::string& definiti
     parser = makeUniqueNoThrow<ChapterHtmlSlimParser>(
         nullptr, tmpPath, renderer, fontId, 1.0f,
         SETTINGS.extraParagraphSpacing, SETTINGS.paragraphAlignment, viewportWidth, viewportHeight,
-        SETTINGS.hyphenationEnabled, SETTINGS.softHyphenEnabled, SETTINGS.focusReadingEnabled,
-        /*fixedDialogueSpacing=*/false,
+        SETTINGS.hyphenationEnabled, SETTINGS.focusReadingEnabled,
         [&pagesOut, &parser, &retainedElements, &limitReason](std::unique_ptr<Page> page, uint16_t, uint16_t,
                                                               uint32_t) {
           if (limitReason) return;
@@ -255,10 +254,12 @@ bool buildDictionaryHtmlPages(GfxRenderer& renderer, const std::string& definiti
           retainedElements += pageElements;
           pagesOut.push_back(std::move(page));
         },
-        /*embeddedStyle=*/false, /*contentBase=*/"", /*imageBasePath=*/"", /*imageRendering=*/2);
+        /*embeddedStyle=*/false, /*contentBase=*/"", /*imageBasePath=*/"", /*imageRendering=*/2,
+        /*tocAnchors=*/{}, /*popupFn=*/nullptr, /*cssParser=*/nullptr, SETTINGS.softHyphenEnabled);
     if (!parser) {
       LOG_ERR("DHTML", "OOM: ChapterHtmlSlimParser");
     } else {
+      parser->setFixedDialogueSpacing(false);
       parser->setTextSpacing(SETTINGS.getCharacterSpacing(), SETTINGS.wordSpacing);
       parser->setParagraphIndentSpaces(SETTINGS.paragraphIndentSpaces);
       ok = parser->parseAndBuildPages();  // closes the file on both outcomes
