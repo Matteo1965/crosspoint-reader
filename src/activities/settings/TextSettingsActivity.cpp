@@ -259,6 +259,14 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
   // maxLines=2 also marks the style explicitly set (see SettingsActivity).
   props.labelText = screen.theme().smallText;
   props.labelText.maxLines = 2;
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  // Nine Layout rows must fit beneath the preview on the 4.7-inch Plus.
+  // Keep the other tabs' spacing and the text preview unchanged.
+  if (tab_ == Tab::Layout) {
+    props.rowHeight = 42;
+    props.rowGap = 0;
+  }
+#endif
   syncTabListViewport(screen, props);
   screen.list(props);
 }

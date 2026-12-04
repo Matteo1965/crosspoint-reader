@@ -505,18 +505,12 @@ def extract_kerning_fonttools(font_path, codepoints, ppem, pnum_subs=None):
     # Collect raw kerning values in font design units
     raw_kern = {}  # (left_glyph_name, right_glyph_name) -> design_units
 
-    # 1. Legacy kern table
-    if 'kern' in font:
-        for subtable in font['kern'].kernTables:
-            if hasattr(subtable, 'kernTable'):
-                for (lg, rg), val in subtable.kernTable.items():
-                    if lg in glyph_to_cp and rg in glyph_to_cp:
-                        raw_kern[(lg, rg)] = raw_kern.get((lg, rg), 0) + val
-
-    # 2. GPOS 'kern' feature
+    # Do not sum identical legacy and GPOS kerning pairs. Prefer GPOS
+    # PairPos, falling back to the legacy kern table if no PairPos exists.
+    kern_lookup_indices = set()
+    gpos_has_pairpos = False
     if 'GPOS' in font:
         gpos = font['GPOS'].table
-        kern_lookup_indices = set()
         if gpos.FeatureList:
             for fr in gpos.FeatureList.FeatureRecord:
                 if fr.FeatureTag == 'kern':
@@ -524,11 +518,26 @@ def extract_kerning_fonttools(font_path, codepoints, ppem, pnum_subs=None):
         for li in kern_lookup_indices:
             lookup = gpos.LookupList.Lookup[li]
             for st in lookup.SubTable:
+                if getattr(st, 'ExtensionLookupType', lookup.LookupType) == 2:
+                    gpos_has_pairpos = True
+
+    if 'kern' in font and not gpos_has_pairpos:
+        for subtable in font['kern'].kernTables:
+            if hasattr(subtable, 'kernTable'):
+                for (lg, rg), val in subtable.kernTable.items():
+                    if lg in glyph_to_cp and rg in glyph_to_cp:
+                        raw_kern[(lg, rg)] = raw_kern.get((lg, rg), 0) + val
+
+    if kern_lookup_indices:
+        gpos = font['GPOS'].table
+        for li in kern_lookup_indices:
+            lookup = gpos.LookupList.Lookup[li]
+            for st in lookup.SubTable:
                 actual = st
-                # Unwrap Extension (lookup type 9) wrappers
                 if lookup.LookupType == 9 and hasattr(st, 'ExtSubTable'):
                     actual = st.ExtSubTable
-                if hasattr(actual, 'Format'):
+                effective_type = getattr(st, 'ExtensionLookupType', lookup.LookupType)
+                if effective_type == 2 and hasattr(actual, 'Format'):
                     _extract_pairpos_subtable(actual, glyph_to_cp, raw_kern)
 
     font.close()

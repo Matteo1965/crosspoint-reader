@@ -345,18 +345,12 @@ def extract_kerning_fonttools(font_path, codepoints, ppem):
     # Collect raw kerning values in font design units
     raw_kern = {}  # (left_glyph_name, right_glyph_name) -> design_units
 
-    # 1. Legacy kern table
-    if 'kern' in font:
-        for subtable in font['kern'].kernTables:
-            if hasattr(subtable, 'kernTable'):
-                for (lg, rg), val in subtable.kernTable.items():
-                    if lg in glyph_to_cp and rg in glyph_to_cp:
-                        raw_kern[(lg, rg)] = raw_kern.get((lg, rg), 0) + val
-
-    # 2. GPOS 'kern' feature
+    # Do not sum identical legacy and GPOS kerning pairs. Prefer GPOS
+    # PairPos, falling back to the legacy kern table if no PairPos exists.
+    kern_lookup_indices = set()
+    gpos_has_pairpos = False
     if 'GPOS' in font:
         gpos = font['GPOS'].table
-        kern_lookup_indices = set()
         if gpos.FeatureList:
             for fr in gpos.FeatureList.FeatureRecord:
                 if fr.FeatureTag == 'kern':
@@ -364,30 +358,27 @@ def extract_kerning_fonttools(font_path, codepoints, ppem):
         for li in kern_lookup_indices:
             lookup = gpos.LookupList.Lookup[li]
             for st in lookup.SubTable:
+                if getattr(st, 'ExtensionLookupType', lookup.LookupType) == 2:
+                    gpos_has_pairpos = True
+
+    if 'kern' in font and not gpos_has_pairpos:
+        for subtable in font['kern'].kernTables:
+            if hasattr(subtable, 'kernTable'):
+                for (lg, rg), val in subtable.kernTable.items():
+                    if lg in glyph_to_cp and rg in glyph_to_cp:
+                        raw_kern[(lg, rg)] = raw_kern.get((lg, rg), 0) + val
+
+    if kern_lookup_indices:
+        gpos = font['GPOS'].table
+        for li in kern_lookup_indices:
+            lookup = gpos.LookupList.Lookup[li]
+            for st in lookup.SubTable:
                 actual = st
-                # Unwrap Extension (lookup type 9) wrappers. After unwrapping,
-                # `lookup.LookupType` is still 9, so we must look at the
-                # *effective* type carried on the extension subtable to know
-                # whether `actual` is a PairPos table.
                 if lookup.LookupType == 9 and hasattr(st, 'ExtSubTable'):
                     actual = st.ExtSubTable
                 effective_type = getattr(st, 'ExtensionLookupType', lookup.LookupType)
-                if hasattr(actual, 'Format'):
-                    # _extract_pairpos_subtable assumes a Type-2 (PairPos)
-                    # subtable. Other lookup types reachable through the kern
-                    # feature (cursive attachment, mark-to-mark, contextual,
-                    # etc.) have a different shape and crash inside the
-                    # extractor. Skip them with a debug note rather than
-                    # aborting the whole build. Modern fonts often ship kern
-                    # via Extension-wrapped PairPos, so checking the effective
-                    # type instead of the outer type is what makes those
-                    # lookups actually reach the extractor.
-                    if effective_type == 2:
-                        _extract_pairpos_subtable(actual, glyph_to_cp, raw_kern)
-                    else:
-                        print(f"  Debug: skipping unsupported GPOS kern lookupType="
-                              f"{effective_type} (outer={lookup.LookupType}, Format={actual.Format})",
-                              file=sys.stderr)
+                if effective_type == 2 and hasattr(actual, 'Format'):
+                    _extract_pairpos_subtable(actual, glyph_to_cp, raw_kern)
 
     font.close()
 
