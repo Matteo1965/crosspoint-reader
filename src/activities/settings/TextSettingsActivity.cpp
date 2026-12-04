@@ -250,7 +250,7 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
       static constexpr const char* values[] = {"1-1", "1-2", "2-2", "2-3", "3-3"};
       rowValues_[i] = values[std::min<uint8_t>(SETTINGS.hyphenationThreshold, 4)];
     } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::SoftHyphen)) {
-      rowValues_[i] = tr(SETTINGS.softHyphenEnabled ? STR_STATE_ON : STR_STATE_OFF);
+      rowValues_[i] = I18N.get(SETTINGS.softHyphenEnabled ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF);
     }
     rowItems_[i].value = rowValues_[i].empty() ? nullptr : rowValues_[i].c_str();
     if (tab_ == Tab::Style && rowValues_[i].empty()) {
