@@ -1,6 +1,7 @@
 #include "DictionaryDefinitionActivity.h"
 
 #include <BidiUtils.h>
+#include <Epub/hyphenation/Hyphenator.h>
 #include <FontCacheManager.h>
 #include <GfxRenderer.h>
 #include <HalMemory.h>
@@ -13,13 +14,13 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
-#include <utility>
 
 #include "CrossPointSettings.h"
 #include "HapticFeedback.h"
 #include "ReaderUtils.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
+#include "fontIds.h"
 #include "util/DictHtmlPages.h"
 #include "util/HtmlToPlainText.h"
 
@@ -28,6 +29,11 @@ namespace {
 // Longest measurable/drawable span. Wrapped lines stay under the screen width
 // (far below this); only pathological unbreakable tokens are split at this cap.
 constexpr size_t MAX_LINE_BYTES = 191;
+// CPHUN-224 dictionary typography independent from book font and line spacing.
+constexpr int DICTIONARY_BODY_FONT_ID = NOTOSERIF_14_FONT_ID;
+constexpr int DICTIONARY_HEADWORD_FONT_ID = NOTOSANS_16_FONT_ID;
+constexpr int DICTIONARY_COUNTER_FONT_ID = UI_10_FONT_ID;
+constexpr float PLAIN_TEXT_LINE_SPACING = 1.0f;
 constexpr size_t HEAP_HEADROOM = 8 * 1024;
 constexpr unsigned long MESSAGE_DURATION_MS = 1500;
 constexpr size_t SELECTION_PAGE_WINDOW = 3;
@@ -40,6 +46,33 @@ constexpr size_t MAX_PLAIN_WORDS = (MAX_LINE_BYTES + 1) / 2;
 // reader and word-select. Bigger definitions take the span-based plain-text
 // path, which holds no per-page copies.
 constexpr size_t MAX_STYLED_HTML_BYTES = 16 * 1024;
+
+// Uppercase Hungarian accented headwords, matching CPHUN-224.
+std::string uppercaseHungarian(std::string text) {
+  for (size_t i = 0; i < text.size(); ++i) {
+    const auto c = static_cast<unsigned char>(text[i]);
+    if (c >= 'a' && c <= 'z') {
+      text[i] = static_cast<char>(c - 'a' + 'A');
+      continue;
+    }
+    if (i + 1 >= text.size()) continue;
+    const auto next = static_cast<unsigned char>(text[i + 1]);
+    if (c == 0xC3) {
+      switch (next) {
+        case 0xA1: case 0xA9: case 0xAD: case 0xB3:
+        case 0xB6: case 0xBA: case 0xBC:
+          text[i + 1] = static_cast<char>(next - 0x20);
+          ++i;
+          break;
+        default: break;
+      }
+    } else if (c == 0xC5 && (next == 0x91 || next == 0xB1)) {
+      text[i + 1] = static_cast<char>(next - 1);
+      ++i;
+    }
+  }
+  return text;
+}
 
 }  // namespace
 
@@ -132,6 +165,9 @@ bool DictionaryDefinitionActivity::enableLookup(Dictionary& dictionary, std::str
 
 void DictionaryDefinitionActivity::onEnter() {
   Activity::onEnter();
+  // CPHUN-224: dictionary body is Noto Serif 14; if a bold/italic face lacks
+  // an uncommon Unicode glyph, render that glyph with the Regular face.
+  renderer.setMissingGlyphFallbackFont(NOTOSERIF_14_FONT_ID);
   initialLayoutFailed = !prepareDefinition(content);
   if (initialLayoutFailed) {
     content.lines.clear();
@@ -145,12 +181,18 @@ bool DictionaryDefinitionActivity::prepareDefinition(Definition& next, const boo
   if (htmlDefinition && !forcePlain && next.text.size() <= MAX_STYLED_HTML_BYTES && layoutHtmlPages(next)) return true;
   if (htmlDefinition) {
     if (auto* fcm = renderer.getFontCacheManager()) fcm->releaseSdFontCaches();
-    next.text = htmlToPlainText(std::move(next.text), DICTIONARY_PLAIN_HEADWORD_MARKER);
+    const auto heap = HalMemory::getDefaultHeap();
+    if (heap.largestBlockBytes < next.text.size() + 1 || heap.freeBytes < next.text.size() + HEAP_HEADROOM) {
+      LOG_ERR("DICT", "Low heap for plain definition (%u bytes)", static_cast<unsigned>(next.text.size() + 1));
+      return false;
+    }
+    next.text = htmlToPlainText(next.text, DICTIONARY_PLAIN_HEADWORD_MARKER);
   }
   return wrapText(next);
 }
 
 void DictionaryDefinitionActivity::onExit() {
+  renderer.clearMissingGlyphFallbackFont();
   Activity::onExit();
   if (auto* fcm = renderer.getFontCacheManager()) {
     fcm->releaseSdFontCaches();
@@ -171,8 +213,9 @@ DictionaryDefinitionActivity::BodyArea DictionaryDefinitionActivity::bodyArea() 
   const int contentRight =
       std::max(right, orientation == GfxRenderer::Orientation::LandscapeCounterClockwise ? hintGutterWidth : 0);
   const int x = contentLeft + metrics.contentSidePadding;
+  // CPHUN-224 reserves an empty body line beneath the headword.
   const int y = std::max(top, isInverted ? metrics.buttonHintsHeight : 0) + metrics.topPadding + metrics.headerHeight +
-                metrics.verticalSpacing;
+                renderer.getLineHeight(DICTIONARY_BODY_FONT_ID);
   const int bottomArea = std::max(bottom, metrics.buttonHintsHeight) + metrics.verticalSpacing;
   return {x, y, renderer.getScreenWidth() - contentLeft - contentRight - 2 * metrics.contentSidePadding,
           renderer.getScreenHeight() - y - bottomArea};
@@ -189,7 +232,7 @@ bool DictionaryDefinitionActivity::layoutHtmlPages(Definition& next) {
     LOG_ERR("DHTML", "Invalid definition viewport: %dx%d", body.width, body.height);
     return false;
   }
-  if (!buildDictionaryHtmlPages(renderer, definition, static_cast<uint16_t>(body.width),
+  if (!buildDictionaryHtmlPages(renderer, definition, DICTIONARY_BODY_FONT_ID, static_cast<uint16_t>(body.width),
                                 static_cast<uint16_t>(body.height), pages)) {
     return false;
   }
@@ -221,48 +264,22 @@ bool DictionaryDefinitionActivity::reserveLines(Definition& next, const size_t c
   return true;
 }
 
-bool DictionaryDefinitionActivity::prepareFont(std::string& definition, const int fontId) {
-  if (!renderer.isSdCardFont(fontId)) return true;
-  const bool hasRtl =
-      std::any_of(definition.begin(), definition.end(), [](unsigned char c) { return c >= 0xD6 && c <= 0xDB; });
-  if (!hasRtl) {
-    renderer.ensureSdCardFontReady(fontId, definition.c_str(), 0x03 /* REGULAR + BOLD */);
-  } else {
-    // Font preparation builds shaped RTL text; bound it to the measured span size.
-    for (size_t start = 0; start < definition.size();) {
-      if (HalMemory::getDefaultHeap().largestBlockBytes < HEAP_HEADROOM) {
-        LOG_ERR("DICT", "Low heap for definition font preparation");
-        return false;
-      }
-      size_t end = std::min(start + MAX_LINE_BYTES, definition.size());
-      while (end > start + 1 && end < definition.size() && (definition[end] & 0xC0) == 0x80) end--;
-      const char saved = definition[end];
-      definition[end] = '\0';
-      renderer.ensureSdCardFontReady(fontId, definition.c_str() + start, 0x03 /* REGULAR + BOLD */);
-      definition[end] = saved;
-      start = end;
-    }
-  }
-  if (HalMemory::getDefaultHeap().largestBlockBytes < HEAP_HEADROOM) {
-    LOG_ERR("DICT", "Low heap after definition font preparation");
-    return false;
-  }
-  return true;
-}
-
 bool DictionaryDefinitionActivity::wrapText(Definition& next) {
   auto& definition = next.text;
   auto& lines = next.lines;
   lines.clear();
   if (!reserveLines(next, definition.size() / 32 + 8)) return false;
 
-  const int fontId = SETTINGS.getReaderFontId();
-  if (!prepareFont(definition, fontId)) return false;
+  const int fontId = DICTIONARY_BODY_FONT_ID;
+  // SD-card fonts: merge every definition codepoint into the persistent
+  // advance table up front. Otherwise each unseen codepoint measured below
+  // falls back to an on-demand glyph load from SD (8-slot overflow ring).
+  renderer.ensureSdCardFontReady(fontId, definition.c_str(), 0x03 /* REGULAR + BOLD */);
 
   const BodyArea body = bodyArea();
   const int maxWidth = body.width;
   const int spaceWidth = renderer.getSpaceWidth(fontId, EpdFontFamily::REGULAR);
-  const int lineHeight = renderer.getLineHeight(fontId, SETTINGS.getReaderLineCompression());
+  const int lineHeight = renderer.getLineHeight(fontId, PLAIN_TEXT_LINE_SPACING);
   next.linesPerPage = std::max(1, body.height / lineHeight);
 
   const char* text = definition.c_str();
@@ -272,9 +289,9 @@ bool DictionaryDefinitionActivity::wrapText(Definition& next) {
   int lineWidth = 0;
   bool lineBold = false;
 
-  const auto flushLine = [&](uint32_t nextStart) {
+  const auto flushLine = [&](uint32_t nextStart, bool hyphen = false, bool justify = false) {
     if (lines.size() == lines.capacity() && !reserveLines(next, lines.capacity() * 2)) return false;
-    lines.push_back({lineStart, static_cast<uint16_t>(lineEnd - lineStart), lineBold});
+    lines.push_back({lineStart, static_cast<uint16_t>(lineEnd - lineStart), lineBold, hyphen, justify});
     lineStart = nextStart;
     lineEnd = nextStart;
     lineWidth = 0;
@@ -316,49 +333,69 @@ bool DictionaryDefinitionActivity::wrapText(Definition& next) {
     // continuation byte, so this is a no-op there.
     while (i - tokenStart > 1 && (text[i] & 0xC0) == 0x80) i--;
     const uint32_t tokenLen = i - tokenStart;
-    const int tokenWidth =
-        measureSpan(fontId, text + tokenStart, tokenLen, lineBold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR);
+    const auto family = lineBold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+    const std::string token(text + tokenStart, tokenLen);
+    const auto legalBreaks = lineBold ? std::vector<Hyphenator::BreakInfo>{}
+        : Hyphenator::breakOffsetsForLanguageExtended(token, false, "hu");
+    const int hyphenWidth = renderer.getTextAdvanceX(fontId, "-", family);
+    uint32_t consumed = 0;
+    while (consumed < tokenLen) {
+      const uint32_t remainingLen = tokenLen - consumed;
+      const int remainingWidth = measureSpan(fontId, text + tokenStart + consumed, remainingLen, family);
+      const bool empty = lineEnd == lineStart;
+      const int gap = empty ? 0 : spaceWidth;
+      if (lineWidth + gap + remainingWidth <= maxWidth) {
+        if (empty) lineStart = tokenStart + consumed;
+        lineEnd = tokenStart + tokenLen;
+        lineWidth += gap + remainingWidth;
+        consumed = tokenLen;
+        break;
+      }
 
-    if (lineEnd == lineStart) {
-      lineStart = tokenStart;
-      lineEnd = tokenStart + tokenLen;
-      lineWidth = tokenWidth;
-    } else if (lineWidth + spaceWidth + tokenWidth <= maxWidth &&
-               tokenStart + tokenLen - lineStart <= UINT16_MAX) {  // span len must fit Line::len
-      lineEnd = tokenStart + tokenLen;
-      lineWidth += spaceWidth + tokenWidth;
-    } else {
-      if (!flushLine(tokenStart)) return false;
-      lineEnd = tokenStart + tokenLen;
-      lineWidth = tokenWidth;
-    }
-
-    // An unbreakable token wider than the screen is now alone on the line
-    // (any previous content was flushed above): split it at the widest
-    // fitting UTF-8 boundary and carry the remainder forward.
-    while (lineWidth > maxWidth && lineEnd - lineStart > 1) {
-      const uint32_t len = lineEnd - lineStart;
-      uint32_t lastFit = 0;
-      for (uint32_t f = 1; f <= len; f++) {
-        if (f == len || (text[lineStart + f] & 0xC0) != 0x80) {  // codepoint boundary
-          if (measureSpan(fontId, text + lineStart, f, lineBold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR) >
-              maxWidth)
-            break;
-          lastFit = f;
+      uint32_t best = 0;
+      int bestWidth = 0;
+      bool needsHyphen = false;
+      const int remainingSpace = maxWidth - lineWidth - gap;
+      for (const auto& candidate : legalBreaks) {
+        if (candidate.byteOffset <= consumed || candidate.byteOffset >= tokenLen) continue;
+        const int width = measureSpan(fontId, text + tokenStart + consumed,
+                                      candidate.byteOffset - consumed, family) +
+                          (candidate.requiresInsertedHyphen ? hyphenWidth : 0);
+        if (width <= remainingSpace) {
+          best = static_cast<uint32_t>(candidate.byteOffset);
+          bestWidth = width;
+          needsHyphen = candidate.requiresInsertedHyphen;
         }
       }
-      if (lastFit == 0) {
-        // Even a single over-wide glyph must make progress; consume its whole
-        // UTF-8 sequence rather than splitting it into invalid fragments.
-        lastFit = 1;
-        while (lastFit < len && (text[lineStart + lastFit] & 0xC0) == 0x80) lastFit++;
+      if (best > consumed) {
+        if (empty) lineStart = tokenStart + consumed;
+        lineEnd = tokenStart + best;
+        lineWidth += gap + bestWidth;
+        if (!flushLine(tokenStart + best, needsHyphen, !lineBold)) return false;
+        consumed = best;
+        continue;
       }
-      const uint32_t rest = lineStart + lastFit;
-      lineEnd = rest;
-      if (!flushLine(rest)) return false;
-      lineEnd = rest + (len - lastFit);
-      lineWidth = measureSpan(fontId, text + lineStart, lineEnd - lineStart,
-                              lineBold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR);
+      if (!empty) {
+        if (!flushLine(tokenStart + consumed, false, !lineBold)) return false;
+        continue;
+      }
+      // Preserve UTF-8 integrity if no legal Hungarian break fits.
+      uint32_t fit = 0;
+      for (uint32_t count = 1; count <= remainingLen; ++count) {
+        if (count != remainingLen &&
+            (static_cast<unsigned char>(text[tokenStart + consumed + count]) & 0xC0) == 0x80) continue;
+        if (measureSpan(fontId, text + tokenStart + consumed, count, family) > maxWidth) break;
+        fit = count;
+      }
+      if (!fit) {
+        fit = 1;
+        while (fit < remainingLen &&
+               (static_cast<unsigned char>(text[tokenStart + consumed + fit]) & 0xC0) == 0x80) ++fit;
+      }
+      lineStart = tokenStart + consumed;
+      lineEnd = lineStart + fit;
+      if (!flushLine(lineEnd)) return false;
+      consumed += fit;
     }
   }
   if (lineEnd > lineStart && !flushLine(n)) return false;
@@ -476,8 +513,8 @@ void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
 
 bool DictionaryDefinitionActivity::buildPlainSelectionPages() {
   // Only the selection window gets packed word arenas; the definition keeps its cheap line spans.
-  const int fontId = SETTINGS.getReaderFontId();
-  const int lineHeight = renderer.getLineHeight(fontId, SETTINGS.getReaderLineCompression());
+  const int fontId = DICTIONARY_BODY_FONT_ID;
+  const int lineHeight = renderer.getLineHeight(fontId, PLAIN_TEXT_LINE_SPACING);
   const int pageCount = std::min<int>(SELECTION_PAGE_WINDOW, content.totalPages - content.selectionPage);
   const size_t scratchBytes =
       sizeof(PlainSelectionLine) + MAX_LINE_BYTES + 1 +
@@ -610,6 +647,17 @@ void DictionaryDefinitionActivity::loop() {
   int sy = 0;
   const bool longPress = lookup && mappedInput.wasScreenLongPress(sx, sy);
   const bool headerLongPress = longPress && HeaderBackTapTarget::containsUnpadded(sx, sy);
+
+  // Picco has no dedicated Back key. A short Power/Select-side click closes
+  // the dictionary result page, while Confirm remains available for selecting
+  // a word inside the definition and following a nested lookup.
+  if (mappedInput.wasReleased(MappedInputManager::Button::Power)) {
+    ActivityResult result;
+    result.isCancelled = true;
+    setResult(std::move(result));
+    finish();
+    return;
+  }
   if (headerLongPress || mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     if (lookup && (headerLongPress || mappedInput.getHeldTime() >= ReaderUtils::GO_BACK_OR_HOME_MS)) {
       ActivityResult result;
@@ -633,25 +681,53 @@ void DictionaryDefinitionActivity::loop() {
 
   // Page navigation must keep polling input while the render task refreshes the display.
   auto currentPage = std::atomic_ref(content.currentPage);
-  // Definitions have no reader menu, so center taps remain page turns.
-  const auto touch = ReaderUtils::detectTouchPageTurn(renderer, mappedInput, false, /*reserveReaderMenuTap=*/false);
-  if (touch.prev || touch.next) {
-    const bool canTurn = touch.prev ? currentPage > 0 : currentPage + 1 < totalPages;
-    if (canTurn) {
+  // Picco: support swiping long definitions in both orientations.
+  const auto swipe = mappedInput.wasSwipe();
+  if (swipe == MappedInputManager::SwipeDir::Left || swipe == MappedInputManager::SwipeDir::Up) {
+    if (currentPage + 1 < totalPages) {
+      currentPage++;
+      content.selection.valid = false;
       haptic_feedback::touchAction();
-      if (touch.prev)
+      requestUpdate();
+    }
+    return;
+  }
+  if (swipe == MappedInputManager::SwipeDir::Right || swipe == MappedInputManager::SwipeDir::Down) {
+    if (currentPage > 0) {
+      currentPage--;
+      content.selection.valid = false;
+      haptic_feedback::touchAction();
+      requestUpdate();
+    }
+    return;
+  }
+  // Same tap zones as the reader page turns: left third = previous page,
+  // the rest = next. Back is the usual left-edge swipe.
+  int tx = 0;
+  int ty = 0;
+  if (mappedInput.wasScreenTapped(tx, ty)) {
+    if (tx < renderer.getScreenWidth() / 3) {
+      if (currentPage > 0) {
+        haptic_feedback::touchAction();
         currentPage--;
-      else
-        currentPage++;
+        content.selection.valid = false;
+        requestUpdate();
+      }
+    } else if (currentPage + 1 < totalPages) {
+      haptic_feedback::touchAction();
+      currentPage++;
       content.selection.valid = false;
       requestUpdate();
     }
     return;
   }
 
-  // Page buttons follow the side-button layout; front buttons use the reader's orientation mapping.
-  const auto frontButtons = ReaderUtils::getFrontPageTurnButtons(mappedInput);
-  buttonNavigator.onPressAndContinuous({MappedInputManager::Button::PageForward, frontButtons.next},
+  // Honor the configured physical side-button order in multi-page definitions.
+  // Keep the Picco's existing swipe, tap, and Power/Back behavior unchanged.
+  const bool frontSwapped = mappedInput.isNavDirectionSwapped();
+  const auto frontNext = frontSwapped ? MappedInputManager::Button::Left : MappedInputManager::Button::Right;
+  const auto frontPrevious = frontSwapped ? MappedInputManager::Button::Right : MappedInputManager::Button::Left;
+  buttonNavigator.onPressAndContinuous({MappedInputManager::Button::PageForward, frontNext},
                                        [this, &currentPage] {
                                          if (currentPage + 1 < content.totalPages) {
                                            currentPage++;
@@ -660,7 +736,7 @@ void DictionaryDefinitionActivity::loop() {
                                          }
                                        });
 
-  buttonNavigator.onPressAndContinuous({MappedInputManager::Button::PageBack, frontButtons.previous},
+  buttonNavigator.onPressAndContinuous({MappedInputManager::Button::PageBack, frontPrevious},
                                        [this, &currentPage] {
                                          if (currentPage > 0) {
                                            currentPage--;
@@ -684,7 +760,7 @@ void DictionaryDefinitionActivity::drawBody(const int fontId, const int x, const
     pages[currentPage]->render(renderer, fontId, x, startY);
     return;
   }
-  const int lineHeight = renderer.getLineHeight(fontId, SETTINGS.getReaderLineCompression());
+  const int lineHeight = renderer.getLineHeight(fontId, PLAIN_TEXT_LINE_SPACING);
   char buf[MAX_LINE_BYTES + 1];
   const int firstLine = currentPage * linesPerPage;
   const int lastLine = std::min(firstLine + linesPerPage, static_cast<int>(lines.size()));
@@ -694,8 +770,49 @@ void DictionaryDefinitionActivity::drawBody(const int fontId, const int x, const
                                               std::min(static_cast<size_t>(lines[i].len), MAX_LINE_BYTES));
     memcpy(buf, definition.c_str() + lines[i].start, len);
     buf[len] = '\0';
-    renderer.drawText(fontId, x, startY + (i - firstLine) * lineHeight, buf, true,
-                      lines[i].bold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR);
+    const auto family = lines[i].bold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+    const int y = startY + (i - firstLine) * lineHeight;
+    const int hyphenWidth = lines[i].appendHyphen
+                                ? renderer.getTextAdvanceX(fontId, "-", family) : 0;
+    if (lines[i].justify && !lines[i].bold) {
+      int wordCount = 0;
+      int wordsWidth = 0;
+      for (size_t k = 0; k < len;) {
+        while (k < len && (buf[k] == ' ' || buf[k] == '\t')) ++k;
+        const size_t begin = k;
+        while (k < len && buf[k] != ' ' && buf[k] != '\t') ++k;
+        if (k == begin) continue;
+        const std::string renderedWord(buf + begin, k - begin);
+        wordsWidth += renderer.getTextAdvanceX(fontId, renderedWord.c_str(), family);
+        ++wordCount;
+      }
+      if (wordCount > 1) {
+        const int gaps = wordCount - 1;
+        const int distributed = std::max(0, bodyArea().width - wordsWidth - hyphenWidth);
+        int cursorX = x;
+        int placedGaps = 0;
+        for (size_t k = 0; k < len;) {
+          while (k < len && (buf[k] == ' ' || buf[k] == '\t')) ++k;
+          const size_t begin = k;
+          while (k < len && buf[k] != ' ' && buf[k] != '\t') ++k;
+          if (k == begin) continue;
+          const std::string renderedWord(buf + begin, k - begin);
+          renderer.drawText(fontId, cursorX, y, renderedWord.c_str(), true, family);
+          cursorX += renderer.getTextAdvanceX(fontId, renderedWord.c_str(), family);
+          if (placedGaps < gaps) {
+            cursorX += distributed / gaps + (placedGaps < distributed % gaps ? 1 : 0);
+            ++placedGaps;
+          }
+        }
+        if (lines[i].appendHyphen) renderer.drawText(fontId, cursorX, y, "-", true, family);
+        continue;
+      }
+    }
+    renderer.drawText(fontId, x, y, buf, true, family);
+    if (lines[i].appendHyphen) {
+      const int at = x + renderer.getTextAdvanceX(fontId, buf, family);
+      renderer.drawText(fontId, at, y, "-", true, family);
+    }
   }
 }
 
@@ -718,13 +835,22 @@ void DictionaryDefinitionActivity::render(RenderLock&&) {
   if (totalPages > 1) {
     snprintf(counter, sizeof(counter), "%d/%d", currentPage + 1, totalPages);
   }
-  GUI.drawHeader(renderer, Rect{contentX, contentY + metrics.topPadding, contentWidth, metrics.headerHeight},
-                 content.headword.c_str(), counter[0] ? counter : nullptr);
+  // CPHUN-224: large bold uppercase headword with a small page number at right.
+  const int headerY = contentY + metrics.topPadding + 10;
+  const std::string displayHeadword = uppercaseHungarian(content.headword);
+  renderer.drawText(DICTIONARY_HEADWORD_FONT_ID, contentX + metrics.contentSidePadding,
+                    headerY, displayHeadword.c_str(), true, EpdFontFamily::BOLD);
+  if (counter[0]) {
+    const int counterWidth = renderer.getTextWidth(DICTIONARY_COUNTER_FONT_ID, counter);
+    renderer.drawText(DICTIONARY_COUNTER_FONT_ID,
+                      contentX + contentWidth - metrics.contentSidePadding - counterWidth,
+                      headerY, counter);
+  }
 
   // Body: two-pass draw inside a prewarm scope (same pattern as the reader's
   // renderContents) so SD-card font glyphs load from SD in one batch instead
   // of one on-demand overflow read per character on every page turn.
-  const int fontId = SETTINGS.getReaderFontId();
+  const int fontId = DICTIONARY_BODY_FONT_ID;
   const BodyArea body = bodyArea();
   auto* fcm = renderer.getFontCacheManager();
   auto scope = fcm->createPrewarmScope();

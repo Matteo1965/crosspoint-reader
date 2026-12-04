@@ -42,6 +42,8 @@ class DictionaryDefinitionActivity final : public Activity {
     uint32_t start;
     uint16_t len;
     bool bold;
+    bool appendHyphen = false;
+    bool justify = false;
   };
 
   // Usable body-text area between the header and the button hints.
@@ -94,7 +96,6 @@ class DictionaryDefinitionActivity final : public Activity {
   bool prepareDefinition(Definition& next, bool forcePlain = false);
   bool layoutHtmlPages(Definition& next);
   bool wrapText(Definition& next);
-  bool prepareFont(std::string& definition, int fontId);
   bool reserveLines(Definition& next, size_t count);
   int measureSpan(int fontId, const char* text, size_t len, EpdFontFamily::Style family = EpdFontFamily::REGULAR) const;
   void drawBody(int fontId, int x, int startY, int currentPage) const;

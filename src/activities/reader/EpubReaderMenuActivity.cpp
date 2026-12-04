@@ -34,6 +34,14 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(GfxRenderer& renderer, MappedInpu
       bookProgressPercent(bookProgressPercent) {
   buildMenuItems(menuItems, hasFootnotes, hasBookmarks, hasClippings);
   splitMenuItems();
+  std::vector<DictionaryEntry> dictionaries;
+  DictionaryRegistry::discover(dictionaries);
+  auto dictionarySetting = buildDictionarySetting(dictionaries);
+  dictionaryOptionLabels = std::move(dictionarySetting.enumStringValues);
+  dictionaryOptionPointers.reserve(dictionaryOptionLabels.size());
+  for (const auto& label : dictionaryOptionLabels) dictionaryOptionPointers.push_back(label.c_str());
+  selectedDictionaryOption = dictionarySetting.valueGetter ? dictionarySetting.valueGetter() : 0;
+  dictionarySetter = std::move(dictionarySetting.valueSetter);
   buildMenuRowItems();
 }
 
@@ -147,9 +155,9 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   items.push_back({MenuAction::DICTIONARY, StrId::STR_LOOKUP,
                    I18N.getLanguage() == Language::HU ? "Szótári keresés" : "Dictionary Lookup", SETTINGS.dictionaryName[0] != '\0'});
   items.push_back({MenuAction::MANUAL_DICTIONARY_SEARCH, StrId::STR_LOOKUP,
-                   I18N.getLanguage() == Language::HU ? "Kézi keresés" : "Manual Lookup", false});
+                   I18N.getLanguage() == Language::HU ? "Kézi keresés" : "Manual Lookup", SETTINGS.dictionaryName[0] != '\0'});
   items.push_back({MenuAction::DICTIONARY_SETTINGS, StrId::STR_DICTIONARY,
-                   I18N.getLanguage() == Language::HU ? "Szótár" : "Dictionary", false});
+                   I18N.getLanguage() == Language::HU ? "Szótár" : "Dictionary", true});
   items.push_back({MenuAction::ROTATE_SCREEN, StrId::STR_ORIENTATION});
   items.push_back({MenuAction::AUTO_PAGE_TURN, StrId::STR_AUTO_TURN_PAGES_PER_MIN});
   items.push_back({MenuAction::GO_TO_PERCENT, StrId::STR_GO_TO_PERCENT});
@@ -226,6 +234,20 @@ void EpubReaderMenuActivity::activateIndex(const int index) {
     return;
   }
 
+  if (selectedAction == MenuAction::DICTIONARY_SETTINGS) {
+    if (!dictionaryOptionPointers.empty()) {
+      optionPopup.show(I18N.get(StrId::STR_DICTIONARY), dictionaryOptionPointers.data(),
+                       static_cast<int>(dictionaryOptionPointers.size()), selectedDictionaryOption,
+                       [this](int idx) {
+                         selectedDictionaryOption = static_cast<uint8_t>(idx);
+                         if (dictionarySetter) dictionarySetter(selectedDictionaryOption);
+                         SETTINGS.saveToFile();
+                         requestUpdate();
+                       });
+      requestUpdate();
+    }
+    return;
+  }
   if (selectedAction == MenuAction::NIGHT_MODE) {
     SETTINGS.screenInverted = SETTINGS.screenInverted == 0 ? 1 : 0;
     SETTINGS.saveToFile();
@@ -303,6 +325,15 @@ void EpubReaderMenuActivity::buildScreen(UiScreen& screen) {
       menuRowItems[i].value = I18N.get(orientationLabels[pendingOrientation]);
     } else if (action == MenuAction::AUTO_PAGE_TURN) {
       menuRowItems[i].value = pageTurnLabels[selectedPageTurnOption];
+    } else if (action == MenuAction::DICTIONARY_SETTINGS) {
+      dictionaryRowLabel = I18N.getLanguage() == Language::HU ? "Szótár: " : "Dictionary: ";
+      if (selectedDictionaryOption < dictionaryOptionPointers.size() &&
+          dictionaryOptionPointers[selectedDictionaryOption])
+        dictionaryRowLabel += dictionaryOptionPointers[selectedDictionaryOption];
+      else
+        dictionaryRowLabel += I18N.get(StrId::STR_NONE_OPT);
+      menuRowItems[i].label = dictionaryRowLabel.c_str();
+      menuRowItems[i].value = nullptr;
     } else if (action == MenuAction::NIGHT_MODE) {
       menuRowItems[i].toggle = false;
       menuRowItems[i].value = SETTINGS.screenInverted ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
