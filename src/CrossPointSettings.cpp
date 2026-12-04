@@ -113,6 +113,8 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   // display-index mapping and is skipped by the generic persistence loop.
   doc["extraParagraphSpacingPercent"] = extraParagraphSpacingPercent;
   doc["fixedDialogueSpacing"] = fixedDialogueSpacing;
+  doc["hyphenationThreshold"] = hyphenationThreshold;
+  doc["softHyphenEnabled"] = softHyphenEnabled;
   doc["longPressMenuFunction"] = longPressMenuFunction;
   doc["shortPwrBtn"] = shortPwrBtn;
   doc["doublePwrBtn"] = doublePwrBtn;
@@ -215,6 +217,9 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   extraParagraphSpacingPercent = doc["extraParagraphSpacingPercent"] | static_cast<uint8_t>(100);
   if (extraParagraphSpacingPercent > 100 || extraParagraphSpacingPercent % 25) extraParagraphSpacingPercent = 100;
   fixedDialogueSpacing = (doc["fixedDialogueSpacing"] | 0) ? 1 : 0;
+  hyphenationThreshold = doc["hyphenationThreshold"] | static_cast<uint8_t>(2);
+  if (hyphenationThreshold > 4) hyphenationThreshold = 2;
+  softHyphenEnabled = (doc["softHyphenEnabled"] | static_cast<uint8_t>(0)) ? 1 : 0;
   const auto indentSpaces = doc["paragraphIndentSpaces"];
   const bool hasSavedWidth = indentSpaces.is<int>();
   const int savedWidth = hasSavedWidth ? indentSpaces.as<int>() : 0;
@@ -368,6 +373,12 @@ ReaderRenderSpec CrossPointSettings::readerRenderSpec(const uint16_t viewportWid
   spec.viewportWidth = viewportWidth;
   spec.viewportHeight = viewportHeight;
   spec.hyphenationEnabled = hyphenationEnabled != 0;
+  static constexpr uint8_t kMinPrefix[] = {1, 1, 2, 2, 3};
+  static constexpr uint8_t kMinSuffix[] = {1, 2, 2, 3, 3};
+  const uint8_t threshold = hyphenationThreshold <= 4 ? hyphenationThreshold : 2;
+  spec.hungarianMinPrefix = kMinPrefix[threshold];
+  spec.hungarianMinSuffix = kMinSuffix[threshold];
+  spec.softHyphenEnabled = softHyphenEnabled != 0;
   spec.embeddedStyle = embeddedStyle != 0;
   // Same layout as Display, so switching between them keeps the section cache.
   spec.imageRendering = imageRendering == IMAGES_DISPLAY_BW ? static_cast<uint8_t>(IMAGES_DISPLAY) : imageRendering;

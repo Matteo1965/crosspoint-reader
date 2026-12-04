@@ -29,6 +29,7 @@ constexpr StrId LAYOUT_ROW_NAME_IDS[] = {
     StrId::STR_LINE_SPACING,          StrId::STR_WORD_SPACING, StrId::STR_OPTICAL_MARGIN, StrId::STR_LETTER_SPACING_OPTIMIZATION, StrId::STR_EXTRA_SPACING,
     StrId::STR_PARAGRAPH_INDENTATION, StrId::STR_FIXED_DIALOGUE_SPACING, StrId::STR_ALIGNMENT,    StrId::STR_SCREEN_MARGIN};
 constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_HYPHENATION_NO_PREVIEW,
+                                        StrId::STR_HYPHENATION_NO_PREVIEW, StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_EMBEDDED_STYLE_NO_PREVIEW, StrId::STR_TEXT_AA_NO_PREVIEW,
 #if CROSSPOINT_VECTOR_FONTS
                                         StrId::STR_PUBLISHER_FONTS
@@ -124,7 +125,11 @@ void TextSettingsActivity::rebuildRowItems() {
         item.label = I18N.get(LAYOUT_ROW_NAME_IDS[i]);
         break;
       case Tab::Style:
-        item.label = I18N.get(STYLE_ROW_NAME_IDS[i]);
+        item.label = i == static_cast<int>(StyleRow::HyphenationThreshold)
+                         ? (I18N.getLanguage() == Language::HU ? "Elválasztási küszöb" : "Hyphenation threshold")
+                     : i == static_cast<int>(StyleRow::SoftHyphen)
+                         ? (I18N.getLanguage() == Language::HU ? "Beágyazott elválasztás" : "Embedded hyphenation")
+                         : I18N.get(STYLE_ROW_NAME_IDS[i]);
         break;
       default:
         break;
@@ -241,6 +246,12 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
       default:
         break;
     }
+    if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::HyphenationThreshold)) {
+      static constexpr const char* values[] = {"1-1", "1-2", "2-2", "2-3", "3-3"};
+      rowValues_[i] = values[std::min<uint8_t>(SETTINGS.hyphenationThreshold, 4)];
+    } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::SoftHyphen)) {
+      rowValues_[i] = tr(SETTINGS.softHyphenEnabled ? STR_STATE_ON : STR_STATE_OFF);
+    }
     rowItems_[i].value = rowValues_[i].empty() ? nullptr : rowValues_[i].c_str();
     if (tab_ == Tab::Style && rowValues_[i].empty()) {
       GUI.setCheckboxRow(rowItems_[i], styleRowChecked(i));
@@ -264,6 +275,9 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
   // Keep the other tabs' spacing and the text preview unchanged.
   if (tab_ == Tab::Layout) {
     props.rowHeight = 42;
+    props.rowGap = 0;
+  } else if (tab_ == Tab::Size) {
+    props.rowHeight = 38;
     props.rowGap = 0;
   }
 #endif
@@ -520,6 +534,20 @@ void TextSettingsActivity::confirmStyleRow(int row) {
       break;
     case StyleRow::Hyphenation:
       SETTINGS.hyphenationEnabled = !SETTINGS.hyphenationEnabled;
+      break;
+    case StyleRow::HyphenationThreshold: {
+      const char* options[] = {"1-1", "1-2", "2-2", "2-3", "3-3"};
+      optionPopup_.show(I18N.getLanguage() == Language::HU ? "Elválasztási küszöb" : "Hyphenation threshold",
+                        options, 5, std::min<int>(SETTINGS.hyphenationThreshold, 4), [](int idx) {
+                          if (idx < 0 || idx > 4) return;
+                          SETTINGS.hyphenationThreshold = static_cast<uint8_t>(idx);
+                          SETTINGS.saveToFile();
+                        });
+      requestUpdate();
+      return;
+    }
+    case StyleRow::SoftHyphen:
+      SETTINGS.softHyphenEnabled = !SETTINGS.softHyphenEnabled;
       break;
     case StyleRow::EmbeddedStyle:
       SETTINGS.embeddedStyle = !SETTINGS.embeddedStyle;

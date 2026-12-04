@@ -95,6 +95,7 @@ class ParsedText {
   uint8_t paragraphIndentSpaces;
   bool fixedDialogueSpacing;
   bool hyphenationEnabled;
+  bool softHyphenEnabled;
   bool focusReadingEnabled;
   bool isNaturalAlign;
   bool hasRtlWord;
@@ -144,11 +145,13 @@ class ParsedText {
 
  public:
   explicit ParsedText(const bool hyphenationEnabled = false, const bool focusReadingEnabled = false,
-                      const BlockStyle& blockStyle = BlockStyle(), const uint8_t paragraphIndentSpaces = 2, const bool fixedDialogueSpacing = false)
+                      const BlockStyle& blockStyle = BlockStyle(), const uint8_t paragraphIndentSpaces = 2,
+                       const bool fixedDialogueSpacing = false, const bool softHyphenEnabled = false)
       : blockStyle(blockStyle),
         paragraphIndentSpaces(paragraphIndentSpaces),
         fixedDialogueSpacing(fixedDialogueSpacing),
         hyphenationEnabled(hyphenationEnabled),
+        softHyphenEnabled(softHyphenEnabled),
         focusReadingEnabled(focusReadingEnabled),
         isNaturalAlign(false),
         hasRtlWord(false) {}
