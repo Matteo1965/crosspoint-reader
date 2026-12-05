@@ -405,7 +405,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t readerMenuStyle = READER_MENU_LIST;
   // SD card font family name (empty = use built-in fontFamily)
   char sdFontFamilyName[32] = "";
-  bool useLetterSpacingOptimization() const { return letterSpacingOptimization && std::string_view(sdFontFamilyName) == "Bitter"; }
+  // Use Bitter 16 pt pair statistics with every reader font family (built-in,
+  // SD fonts, and publisher fonts). The user's switch alone controls this.
+  bool useLetterSpacingOptimization() const { return letterSpacingOptimization != 0; }
   // SD card font family to use for the whole UI (menus, home);
   // empty = the built-in UI font. Bound to the UI font slots at boot and on
   // change. Independent of the reader font above.

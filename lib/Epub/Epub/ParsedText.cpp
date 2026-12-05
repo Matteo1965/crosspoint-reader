@@ -1627,7 +1627,8 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     }
   }
   const int spareSpace = effectivePageWidth + hangingAllowance - extraStartOffset - extraEndOffset - lineWordWidthSum - totalNaturalGaps;
-  // Rank all eligible gaps across the entire line by provisional Bitter 16 pt scores.
+  // Rank eligible gaps using the fixed Bitter 16 pt statistics for every font family.
+  // Pixel allocation follows the pair rankings, not the selected font's identity.
   std::vector<std::string> spacingMasks;
   int allocated = 0;
   bool optimizeLine = optimizeLetterSpacing && effectiveAlignment == CssTextAlign::Justify &&
@@ -1636,7 +1637,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
   if (optimizeLine) {
     for (size_t i = 0; i < lineWordCount; ++i) {
       const size_t logical = lastBreakAt + i;
-      if (wordFontId(logical, fontId) != fontId || wordFocusBoundary[logical] != 0 ||
+      if (wordFocusBoundary[logical] != 0 ||
           (i && (continuesVec[logical] || noSpaceBeforeVec[logical]))) {
         optimizeLine = false;
         break;
