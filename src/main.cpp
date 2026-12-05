@@ -1291,6 +1291,14 @@ void loop() {
   }
 #endif
 
+  // Home/shortcut button screenshot action: save the currently displayed
+  // framebuffer, without opening a reader menu or changing the page.
+  // USB mass-storage mode returned earlier, before accessing the SD card.
+  if (mappedInputManager.homeButtonAction() == HomeButtonAction::Screenshot) {
+    RenderLock lock;
+    ScreenshotUtil::takeScreenshot(renderer);
+  }
+
   // Refresh screen when power button is short-pressed with FORCE_REFRESH setting.
   if (mappedInputManager.homeButtonAction() == HomeButtonAction::ToggleFrontlight) {
     toggleFrontlight();
