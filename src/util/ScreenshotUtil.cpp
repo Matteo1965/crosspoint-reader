@@ -108,12 +108,19 @@ bool ScreenshotUtil::saveFramebufferAsBmp(const char* filename, const GfxRendere
     return false;
   }
 
+  // Framebuffer pixels are always physical. On dense panels (Metalio Plus
+  // uiScale=1.5), getScreenWidth/Height otherwise return the scaled UI
+  // dimensions and crop the BMP to the upper-left part of the display.
+  // Read dimensions in physical scope so the entire rotated panel is saved.
+  const GfxRenderer::PhysicalScope physicalPixels(renderer);
   const int width = renderer.getScreenWidth();
   const int height = renderer.getScreenHeight();
   const int panelWidth = renderer.getDisplayWidth();
   const int panelHeight = renderer.getDisplayHeight();
   const int stride = renderer.getDisplayWidthBytes();
   const auto orientation = renderer.getOrientation();
+  LOG_INF("SCR", "BMP full panel: %dx%d (panel %dx%d, UI scale %.2f)", width, height,
+          panelWidth, panelHeight, renderer.uiScale());
 
   const uint32_t rowSizePadded = (width + 31) / 32 * 4;
   auto rowBuffer = makeUniqueNoThrow<uint8_t[]>(rowSizePadded);
