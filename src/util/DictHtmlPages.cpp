@@ -255,7 +255,8 @@ bool buildDictionaryHtmlPages(GfxRenderer& renderer, const std::string& definiti
           pagesOut.push_back(std::move(page));
         },
         /*embeddedStyle=*/false, /*contentBase=*/"", /*imageBasePath=*/"", /*imageRendering=*/2,
-        /*tocAnchors=*/{}, /*popupFn=*/nullptr, /*cssParser=*/nullptr, SETTINGS.softHyphenEnabled);
+        /*tocAnchors=*/std::vector<std::string>{}, /*popupFn=*/nullptr, /*cssParser=*/nullptr,
+        SETTINGS.softHyphenEnabled);
     if (!parser) {
       LOG_ERR("DHTML", "OOM: ChapterHtmlSlimParser");
     } else {
