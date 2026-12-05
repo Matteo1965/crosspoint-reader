@@ -2,6 +2,7 @@
 #pragma once
 
 #define NOTOSERIF_14_FONT_ID (-928381217)
+#define NOTOSERIF_18_FONT_ID (840051567)
 #define NOTOSANS_12_FONT_ID (1597191560)
 #define NOTOSANS_14_FONT_ID (-1413326613)
 #define NOTOSANS_16_FONT_ID (116566294)
@@ -13,6 +14,7 @@
 // Font ID 0 is reserved as the "not found" sentinel.
 // Guard against any hash accidentally producing 0.
 static_assert(NOTOSERIF_14_FONT_ID != 0, "Font ID collision with sentinel");
+static_assert(NOTOSERIF_18_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(NOTOSANS_12_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(NOTOSANS_14_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(NOTOSANS_16_FONT_ID != 0, "Font ID collision with sentinel");

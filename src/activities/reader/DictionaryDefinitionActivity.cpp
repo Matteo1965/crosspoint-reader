@@ -30,7 +30,7 @@ namespace {
 // (far below this); only pathological unbreakable tokens are split at this cap.
 constexpr size_t MAX_LINE_BYTES = 191;
 // CPHUN-224 dictionary typography independent from book font and line spacing.
-constexpr int DICTIONARY_BODY_FONT_ID = NOTOSERIF_14_FONT_ID;
+constexpr int DICTIONARY_BODY_FONT_ID = NOTOSERIF_18_FONT_ID;
 constexpr int DICTIONARY_HEADWORD_FONT_ID = NOTOSANS_16_FONT_ID;
 constexpr int DICTIONARY_COUNTER_FONT_ID = UI_10_FONT_ID;
 constexpr float PLAIN_TEXT_LINE_SPACING = 1.0f;
@@ -165,8 +165,7 @@ bool DictionaryDefinitionActivity::enableLookup(Dictionary& dictionary, std::str
 
 void DictionaryDefinitionActivity::onEnter() {
   Activity::onEnter();
-  // CPHUN-224: dictionary body is Noto Serif 14; if a bold/italic face lacks
-  // an uncommon Unicode glyph, render that glyph with the Regular face.
+  // Metalio HE: larger Noto Serif 18 body for legible dictionary definitions.
   initialLayoutFailed = !prepareDefinition(content);
   if (initialLayoutFailed) {
     content.lines.clear();
@@ -646,10 +645,11 @@ void DictionaryDefinitionActivity::loop() {
   const bool longPress = lookup && mappedInput.wasScreenLongPress(sx, sy);
   const bool headerLongPress = longPress && HeaderBackTapTarget::containsUnpadded(sx, sy);
 
-  // Picco has no dedicated Back key. A short Power/Select-side click closes
-  // the dictionary result page, while Confirm remains available for selecting
-  // a word inside the definition and following a nested lookup.
-  if (mappedInput.wasReleased(MappedInputManager::Button::Power)) {
+  // Metalio Plus: upper-right Confirm returns to the previous screen.
+  // Picco's Confirm-to-select path unexpectedly activated text selection here.
+  if ((BoardConfig::isMetalioEInk4Plus() &&
+       mappedInput.wasReleased(MappedInputManager::Button::Confirm)) ||
+      mappedInput.wasReleased(MappedInputManager::Button::Power)) {
     ActivityResult result;
     result.isCancelled = true;
     setResult(std::move(result));
@@ -856,7 +856,8 @@ void DictionaryDefinitionActivity::render(RenderLock&&) {
   scope.endScanAndPrewarm();
   drawBody(fontId, body.x, body.y, currentPage);
 
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), lookup ? tr(STR_LOOKUP) : "", (currentPage > 0 ? "<" : ""),
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), BoardConfig::isMetalioEInk4Plus() ? tr(STR_BACK) : (lookup ? tr(STR_LOOKUP) : ""),
+                                             (currentPage > 0 ? "<" : ""),
                                             (currentPage + 1 < totalPages ? ">" : ""));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   if (messageVisible) {

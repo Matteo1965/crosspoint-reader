@@ -200,6 +200,14 @@ class MappedInputManager {
   // Metalio E-Ink4-Plus side shortcut key (BOOT, read as BTN_CONFIRM).
   mutable HomeButtonInput shortcutButtonInput;
   mutable bool shortcutLongFired = false;
+  // Physical side and capacitive bottom page keys share SDK UP/DOWN codes.
+  // Track each source independently on the Metalio Plus, including release edges.
+  mutable uint8_t sidePageState = 0;
+  mutable uint8_t sidePagePressed = 0;
+  mutable uint8_t sidePageReleased = 0;
+  mutable uint8_t bottomPageState = 0;
+  mutable uint8_t bottomPagePressed = 0;
+  mutable uint8_t bottomPageReleased = 0;
   mutable PowerButtonInput powerButtonInput;
   mutable PowerButtonClickInput powerButtonClickInput;
   mutable bool powerSingleClickFrame = false;

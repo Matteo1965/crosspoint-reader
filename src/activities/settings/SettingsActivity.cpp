@@ -94,7 +94,8 @@ bool belongsToControlsGroup(const SettingInfo& setting, ControlsGroup group) {
              field == &CrossPointSettings::backShortToFileBrowser;
     case ControlsGroup::Side:
       return shared || field == &CrossPointSettings::sideButtonLayout ||
-             field == &CrossPointSettings::sideButtonFollowOrientation || shortcut_button::isSetting(field);
+             field == &CrossPointSettings::sideButtonFollowOrientation ||
+              field == &CrossPointSettings::bottomButtonLayout || shortcut_button::isSetting(field);
     case ControlsGroup::Touch:
       return field == &CrossPointSettings::touchReaderControls || field == &CrossPointSettings::pageTurnGesture ||
              field == &CrossPointSettings::previousPageGesture || field == &CrossPointSettings::showReaderMenu;

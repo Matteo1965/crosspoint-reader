@@ -327,6 +327,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Button layouts (front layout retained for migration only)
   uint8_t frontButtonLayout = BACK_CONFIRM_LEFT_RIGHT;
   uint8_t sideButtonLayout = PREV_NEXT;
+  // Metalio Plus capacitive bottom keys, independent from physical side keys.
+  // Default preserves their original previous/next order on existing installs.
+  uint8_t bottomButtonLayout = PREV_NEXT;
   uint8_t frontButtonFollowOrientation = 0;
   uint8_t sideButtonFollowOrientation = 0;
   // Front button remap (logical -> hardware)

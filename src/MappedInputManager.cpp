@@ -30,6 +30,23 @@ void MappedInputManager::discardBufferedTouch() const {
 void MappedInputManager::update(const bool deferHomeButtonAction) const {
   remoteInput.reset();
   gpio.update();
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  if (BoardConfig::isMetalioEInk4Plus()) {
+    // The SDK merges both key groups into UP/DOWN. Read the separate hardware
+    // sources to prevent side-button reversal from reversing the bezel keys.
+    const uint16_t physicalKeys = freeink::metalioplus::readPressedKeys();
+    const uint8_t nextSide =
+        ((physicalKeys & (1u << freeink::metalioplus::PIN_VOLUME_UP)) ? (1u << HalGPIO::BTN_UP) : 0u) |
+        ((physicalKeys & (1u << freeink::metalioplus::PIN_VOLUME_DOWN)) ? (1u << HalGPIO::BTN_DOWN) : 0u);
+    const uint8_t nextBottom = gpio.capacitivePageButtonMask();
+    sidePagePressed = nextSide & ~sidePageState;
+    sidePageReleased = sidePageState & ~nextSide;
+    bottomPagePressed = nextBottom & ~bottomPageState;
+    bottomPageReleased = bottomPageState & ~nextBottom;
+    sidePageState = nextSide;
+    bottomPageState = nextBottom;
+  }
+#endif
   const bool powerHeld = gpio.isPressed(HalGPIO::BTN_POWER);
   const bool powerReleased = gpio.wasReleased(HalGPIO::BTN_POWER);
   const bool sharedConfirmRelease =
@@ -209,6 +226,32 @@ MappedInputManager::Button MappedInputManager::mapScreenDirection(const Button b
 
 bool MappedInputManager::mapButton(const Button button, bool (HalGPIO::*fn)(uint8_t) const) const {
   const auto sideLayout = SETTINGS.sideButtonLayout;
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  if (BoardConfig::isMetalioEInk4Plus() && (button == Button::PageBack || button == Button::PageForward)) {
+    const bool forward = button == Button::PageForward;
+    const auto sample = [fn](uint8_t state, uint8_t pressed, uint8_t released) -> uint8_t {
+      if (fn == &HalGPIO::wasPressed) return pressed;
+      if (fn == &HalGPIO::wasReleased) return released;
+      if (fn == &HalGPIO::isPressed) return state;
+      return 0;
+    };
+    const auto matches = [forward](uint8_t layout, uint8_t keys, bool swapped) -> bool {
+      const bool up = (keys & (1u << HalGPIO::BTN_UP)) != 0;
+      const bool down = (keys & (1u << HalGPIO::BTN_DOWN)) != 0;
+      switch (layout) {
+        case CrossPointSettings::PREV_NEXT: return forward ? (swapped ? up : down) : (swapped ? down : up);
+        case CrossPointSettings::NEXT_PREV: return forward ? (swapped ? down : up) : (swapped ? up : down);
+        case CrossPointSettings::NEXT_NEXT: return forward && (up || down);
+        case CrossPointSettings::PREV_PREV: return !forward && (up || down);
+        default: return false;
+      }
+    };
+    return matches(sideLayout, sample(sidePageState, sidePagePressed, sidePageReleased),
+                   areSidePageButtonsSwapped()) ||
+           matches(SETTINGS.bottomButtonLayout,
+                   sample(bottomPageState, bottomPagePressed, bottomPageReleased), false);
+  }
+#endif
 
   switch (button) {
     case Button::Back:

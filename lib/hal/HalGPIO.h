@@ -114,6 +114,8 @@ class HalGPIO {
   bool wasTouchTap(float& nx, float& ny) const;
   bool wasTouchDown(float& nx, float& ny) const;
   bool wasCapacitivePagePressed() const { return capacitivePagePressed; }
+  // Bitmask sampled by update(), excluding physical side buttons.
+  uint8_t capacitivePageButtonMask() const { return previousCapacitivePageButtons; }
   bool isCapacitivePagePressed(uint8_t buttonIndex) const {
     return buttonIndex < 8 && (previousCapacitivePageButtons & (1u << buttonIndex)) != 0;
   }
