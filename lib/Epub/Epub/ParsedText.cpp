@@ -1687,7 +1687,12 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
   const int justifyExtra = (effectiveAlignment == CssTextAlign::Justify && !isLastLine)
                                ? computeJustifyExtra(spareSpace - allocated, actualGapCount)
                                : 0;
-  int spacingRemainder = optimizeLine ? (spareSpace - allocated) % static_cast<int>(actualGapCount) : 0;
+  // Distribute leftover justification pixels even when letter-spacing optimization is off.
+  // Preserve natural spacing on the final line and on non-justified paragraphs.
+  int spacingRemainder = (effectiveAlignment == CssTextAlign::Justify && !isLastLine &&
+                          spareSpace > allocated && actualGapCount > 0)
+                             ? (spareSpace - allocated) % static_cast<int>(actualGapCount)
+                             : 0;
 
   // BiDi processing: reorder words with UAX#9 in full-line context.
   visualOrderScratch.clear();
