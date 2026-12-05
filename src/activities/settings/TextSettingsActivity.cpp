@@ -271,12 +271,16 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
   props.labelText = screen.theme().smallText;
   props.labelText.maxLines = 2;
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
-  // Nine Layout rows must fit beneath the preview on the 4.7-inch Plus.
-  // Keep the other tabs' spacing and the text preview unchanged.
+  // Fit each settings tab beneath the preview on the 4.7-inch Plus.
+  // Keep the preview and all other tabs' existing dimensions unchanged.
   if (tab_ == Tab::Layout) {
     props.rowHeight = 42;
     props.rowGap = 0;
   } else if (tab_ == Tab::Size) {
+    props.rowHeight = 38;
+    props.rowGap = 0;
+  } else if (tab_ == Tab::Style) {
+    // Seven style rows, including Publisher Fonts, must remain visible.
     props.rowHeight = 38;
     props.rowGap = 0;
   }
