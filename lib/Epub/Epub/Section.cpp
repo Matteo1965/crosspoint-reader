@@ -95,7 +95,9 @@ namespace {
 //      and the cap on modified pairs (HU-METALIO-PLUS-030).
 // v86: favor severely stretched lines with adaptive pair budget and no
 //      minimum pixels-per-word-gap exclusion (HU-METALIO-PLUS-032).
-constexpr uint8_t SECTION_FILE_VERSION = 86;
+// v87: remove arbitrary modified-pair ratio limit; allocate only the pixels
+//      above the 150% natural word-gap threshold (HU-METALIO-PLUS-033).
+constexpr uint8_t SECTION_FILE_VERSION = 87;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
