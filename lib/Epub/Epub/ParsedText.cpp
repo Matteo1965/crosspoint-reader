@@ -1635,6 +1635,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
   // Right-edge ink closure remains independent in TextBlock::render().
   constexpr int OPTIMIZATION_GAP_THRESHOLD_PERCENT = 150;
   int optimizationBudget = 0;
+  int optimizationAllowedTotal = 0;
   if (optimizeLetterSpacing && effectiveAlignment == CssTextAlign::Justify &&
       !isLastLine && !blockStyle.isRtl && !hasRtlWord && !hasComplexWord &&
       spareSpace > 0 && actualGapCount > 0 && lineRubyTexts.empty()) {
@@ -1655,6 +1656,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     if (normalGapCount == actualGapCount && natural100Gaps > 0) {
       const int allowedTotal = (natural100Gaps * OPTIMIZATION_GAP_THRESHOLD_PERCENT + 99) / 100;
       const int actualTotal = totalNaturalGaps + spareSpace;
+      optimizationAllowedTotal = allowedTotal;
       optimizationBudget = std::clamp(actualTotal - allowedTotal, 0, spareSpace);
     }
   }
@@ -1702,14 +1704,26 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     }
     std::stable_sort(candidates.begin(), candidates.end(),
                      [](const Candidate& a, const Candidate& b) { return a.score > b.score; });
-    // An excess-gap trigger alone is not enough to justify altering letters:
-    // keep the modified pairs below 20% of the eligible pair population and
-    // require a meaningful reduction of at least 1 px per real word gap.
-    // These are conservative test heuristics, separate from the 150% threshold.
-    const int pairLimit = static_cast<int>(candidates.size() / 5);
+    // Only the 150% word-gap threshold activates tracking. Once activated,
+    // a line with few words must not be excluded just because it has fewer
+    // eligible letter pairs than word spaces (e.g. "Odabent el sem hiszik. Azt").
+    // The pair cap rises from 20% to at most 40% as the gap excess grows:
+    // most lines stay untouched, but very stretched lines receive priority.
+    int pairPercent = 20;
+    if (optimizationBudget > 0) {
+      if (optimizationAllowedTotal > 0) {
+        const int excessPercent = static_cast<int>(
+            std::min<int64_t>(20, static_cast<int64_t>(optimizationBudget) * 100 / optimizationAllowedTotal));
+        pairPercent += excessPercent;
+      }
+    }
+    const int pairLimit = static_cast<int>(
+        (candidates.size() * static_cast<size_t>(pairPercent) + 99) / 100);
+    // Avoid imperceptible one-pixel interventions. Unlike the old per-word-gap
+    // test, this does not penalize short lines with especially large gaps.
     const int proposed = std::min({optimizationBudget, pairLimit,
                                    static_cast<int>(candidates.size())});
-    allocated = proposed >= static_cast<int>(actualGapCount) ? proposed : 0;
+    allocated = proposed >= 2 ? proposed : 0;
     if (allocated) {
       spacingMasks.resize(lineWordCount);
       for (int k = 0; k < allocated; ++k) {

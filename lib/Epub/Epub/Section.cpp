@@ -93,7 +93,9 @@ namespace {
 // v84: persist X4-style post-layout optical closure metadata.
 // v85: invalidate page layouts after adding 150% letter-spacing activation
 //      and the cap on modified pairs (HU-METALIO-PLUS-030).
-constexpr uint8_t SECTION_FILE_VERSION = 85;
+// v86: favor severely stretched lines with adaptive pair budget and no
+//      minimum pixels-per-word-gap exclusion (HU-METALIO-PLUS-032).
+constexpr uint8_t SECTION_FILE_VERSION = 86;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
