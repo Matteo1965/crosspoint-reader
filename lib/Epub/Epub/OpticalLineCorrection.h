@@ -1,9 +1,9 @@
 #pragma once
 #include <algorithm>
 #include <cstdint>
-// X4 HE post-layout optical ink closure, limited to 1..3 px.
+// X4 HE post-layout optical ink closure, limited to at most 5 px (the original X4 allowed up to 8).
 namespace OpticalLineCorrection {
-constexpr int MAX_INK_CORRECTION_PX = 3;
+constexpr int MAX_INK_CORRECTION_PX = 5;
 inline bool isLatinLetter(uint32_t cp) {
   return (cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z') ||
          (cp >= 0x00C0u && cp <= 0x024Fu);
