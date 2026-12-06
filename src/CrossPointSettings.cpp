@@ -114,6 +114,7 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   // display-index mapping and is skipped by the generic persistence loop.
   doc["extraParagraphSpacingPercent"] = extraParagraphSpacingPercent;
   doc["fixedDialogueSpacing"] = fixedDialogueSpacing;
+  doc["letterSpacingOptimizationThreshold"] = letterSpacingOptimizationThreshold;
   doc["hyphenationThreshold"] = hyphenationThreshold;
   doc["softHyphenEnabled"] = softHyphenEnabled;
   doc["longPressMenuFunction"] = longPressMenuFunction;
@@ -218,6 +219,9 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   extraParagraphSpacingPercent = doc["extraParagraphSpacingPercent"] | static_cast<uint8_t>(100);
   if (extraParagraphSpacingPercent > 100 || extraParagraphSpacingPercent % 25) extraParagraphSpacingPercent = 100;
   fixedDialogueSpacing = (doc["fixedDialogueSpacing"] | 0) ? 1 : 0;
+  letterSpacingOptimizationThreshold = doc["letterSpacingOptimizationThreshold"] | static_cast<uint8_t>(150);
+  if (letterSpacingOptimizationThreshold < 100 || letterSpacingOptimizationThreshold > 150 ||
+      letterSpacingOptimizationThreshold % 10 != 0) letterSpacingOptimizationThreshold = 150;
   hyphenationThreshold = doc["hyphenationThreshold"] | static_cast<uint8_t>(2);
   if (hyphenationThreshold > 4) hyphenationThreshold = 2;
   softHyphenEnabled = (doc["softHyphenEnabled"] | static_cast<uint8_t>(0)) ? 1 : 0;
@@ -369,6 +373,7 @@ ReaderRenderSpec CrossPointSettings::readerRenderSpec(const uint16_t viewportWid
   spec.wordSpacingPercent = std::clamp<uint8_t>(wordSpacing, WORD_SPACING_MIN, WORD_SPACING_MAX);
   spec.opticalMarginPixels = opticalMargin ? screenMargin : 0;
   spec.optimizeLetterSpacing = useLetterSpacingOptimization();
+  spec.letterSpacingOptimizationThreshold = letterSpacingOptimizationThreshold;
   spec.extraParagraphSpacing = extraParagraphSpacing ? extraParagraphSpacingPercent : 255;
   spec.fixedDialogueSpacing = fixedDialogueSpacing != 0;
   spec.paragraphIndentSpaces = paragraphIndentSpaces;

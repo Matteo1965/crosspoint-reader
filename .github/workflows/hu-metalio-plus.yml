@@ -73,7 +73,7 @@ jobs:
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v6
         with:
-          name: HU-METALIO-PLUS-036
+          name: HU-METALIO-PLUS-037
           path: .pio/build/metalio_eink4_plus/firmware.bin
           if-no-files-found: error
 
@@ -100,7 +100,7 @@ jobs:
         if: steps.stats.outcome == 'success'
         uses: actions/upload-artifact@v6
         with:
-          name: HU-METALIO-PLUS-036-stats
+          name: HU-METALIO-PLUS-037-stats
           path: firmware-stats.json
           if-no-files-found: error
 

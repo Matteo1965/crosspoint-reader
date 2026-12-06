@@ -103,7 +103,8 @@ namespace {
 //      (HU-METALIO-PLUS-035).
 // v90: raise conditional tracking's natural word-space threshold to 200%
 //      (HU-METALIO-PLUS-036).
-constexpr uint8_t SECTION_FILE_VERSION = 90;
+// v91: persist adjustable optimization threshold in section cache header.
+constexpr uint8_t SECTION_FILE_VERSION = 91;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
@@ -125,7 +126,7 @@ constexpr uint32_t HEADER_SIZE = sizeof(uint8_t) + sizeof(int) + sizeof(float) +
                                  sizeof(uint16_t) + sizeof(uint16_t) + sizeof(uint16_t) + sizeof(bool) + sizeof(bool) +
                                  sizeof(uint8_t) + sizeof(bool) + sizeof(uint32_t) + sizeof(uint32_t) +
                                  sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(int8_t) +
-                                 sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint16_t) + sizeof(bool) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(bool);
+                                 sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint16_t) + sizeof(bool) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(bool);
 }  // namespace
 
 // Out-of-line so the unique_ptr<ChapterHtmlSlimParser> in BuildContext can be
@@ -176,7 +177,7 @@ void Section::writeSectionFileHeader(const ReaderRenderSpec& spec) {
                                     sizeof(spec.softHyphenEnabled) +
                                    sizeof(spec.embeddedStyle) + sizeof(spec.imageRendering) +
                                    sizeof(spec.focusReadingEnabled) + sizeof(spec.characterSpacing) +
-                                   sizeof(spec.wordSpacingPercent) + sizeof(spec.opticalMarginPixels) + sizeof(spec.optimizeLetterSpacing) + sizeof(spec.publisherFonts) + sizeof(uint32_t) +
+                                   sizeof(spec.wordSpacingPercent) + sizeof(spec.opticalMarginPixels) + sizeof(spec.optimizeLetterSpacing) + sizeof(spec.letterSpacingOptimizationThreshold) + sizeof(spec.publisherFonts) + sizeof(uint32_t) +
                                    sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t),
                 "Header size mismatch");
   // Written as the incomplete sentinel; finalizeBuild() patches it to
@@ -201,6 +202,7 @@ void Section::writeSectionFileHeader(const ReaderRenderSpec& spec) {
   serialization::writePod(file, spec.wordSpacingPercent);
   serialization::writePod(file, spec.opticalMarginPixels);
   serialization::writePod(file, spec.optimizeLetterSpacing);
+  serialization::writePod(file, spec.letterSpacingOptimizationThreshold);
   serialization::writePod(file, spec.publisherFonts);
   serialization::writePod(file, pageCount);  // Placeholder for page count (will be initially 0, patched later)
   serialization::writePod(file, static_cast<uint32_t>(0));  // Placeholder for LUT offset (patched later)
@@ -247,6 +249,7 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
     uint8_t fileWordSpacingPercent;
     uint16_t fileOpticalMarginPixels;
     bool fileOptimizeLetterSpacing;
+    uint8_t fileLetterSpacingOptimizationThreshold;
     PublisherFonts filePublisherFonts;
     serialization::readPod(file, fileFontId);
     serialization::readPod(file, fileLineCompression);
@@ -267,6 +270,7 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
     serialization::readPod(file, fileWordSpacingPercent);
     serialization::readPod(file, fileOpticalMarginPixels);
     serialization::readPod(file, fileOptimizeLetterSpacing);
+    serialization::readPod(file, fileLetterSpacingOptimizationThreshold);
     serialization::readPod(file, filePublisherFonts);
 
     if (spec.fontId != fileFontId || spec.lineCompression != fileLineCompression ||
@@ -278,7 +282,8 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
         spec.softHyphenEnabled != fileSoftHyphenEnabled || spec.embeddedStyle != fileEmbeddedStyle ||
         spec.imageRendering != fileImageRendering || spec.focusReadingEnabled != fileFocusReadingEnabled ||
         spec.characterSpacing != fileCharacterSpacing || spec.wordSpacingPercent != fileWordSpacingPercent ||
-        spec.opticalMarginPixels != fileOpticalMarginPixels || spec.optimizeLetterSpacing != fileOptimizeLetterSpacing || spec.publisherFonts != filePublisherFonts) {
+        spec.opticalMarginPixels != fileOpticalMarginPixels || spec.optimizeLetterSpacing != fileOptimizeLetterSpacing ||
+         spec.letterSpacingOptimizationThreshold != fileLetterSpacingOptimizationThreshold || spec.publisherFonts != filePublisherFonts) {
       file.close();
       LOG_ERR("SCT", "Deserialization failed: Parameters do not match");
       clearCache();
@@ -531,7 +536,8 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
     return false;
   }
 
-  ctx->parser->setTextSpacing(spec.characterSpacing, spec.wordSpacingPercent, spec.opticalMarginPixels, spec.optimizeLetterSpacing);
+  ctx->parser->setTextSpacing(spec.characterSpacing, spec.wordSpacingPercent, spec.opticalMarginPixels, spec.optimizeLetterSpacing,
+                               spec.letterSpacingOptimizationThreshold);
   ctx->parser->setParagraphIndentSpaces(spec.paragraphIndentSpaces);
   ctx->parser->setFixedDialogueSpacing(spec.fixedDialogueSpacing);
   ctx->parser->setPublisherFonts(spec.publisherFonts);

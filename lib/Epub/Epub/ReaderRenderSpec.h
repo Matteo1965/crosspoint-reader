@@ -24,6 +24,7 @@ struct ReaderRenderSpec {
   uint8_t wordSpacingPercent = 100;
   uint16_t opticalMarginPixels = 0;
   bool optimizeLetterSpacing = false;
+  uint8_t letterSpacingOptimizationThreshold = 150;
   uint8_t paragraphAlignment = 0;
   uint16_t viewportWidth = 0;
   uint16_t viewportHeight = 0;
@@ -56,6 +57,7 @@ inline uint32_t readerRenderSpecSignature(const ReaderRenderSpec& spec) {
   mix(spec.wordSpacingPercent);
   mix(spec.opticalMarginPixels);
   mix(spec.optimizeLetterSpacing);
+  mix(spec.letterSpacingOptimizationThreshold);
   mix(spec.paragraphAlignment);
   mix(spec.viewportWidth);
   mix(spec.viewportHeight);

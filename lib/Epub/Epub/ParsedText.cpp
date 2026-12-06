@@ -768,7 +768,8 @@ void ParsedText::layoutAndExtractLines(const GfxRenderer& renderer, const int fo
                                        const std::function<void(std::unique_ptr<TextBlock>, uint32_t)>& processLine,
                                        const bool includeLastLine, const int8_t characterSpacing,
                                        const uint8_t wordSpacingPercent, const size_t maxLines,
-                                       const bool* stopRequested, const uint16_t opticalMargin, const bool optimizeSpacing) {
+                                       const bool* stopRequested, const uint16_t opticalMargin, const bool optimizeSpacing,
+                                        const uint8_t thresholdPercent) {
   if (words.empty() || maxLines == 0 || (stopRequested && *stopRequested)) {
     return;
   }
@@ -780,6 +781,7 @@ void ParsedText::layoutAndExtractLines(const GfxRenderer& renderer, const int fo
   this->wordSpacingPercent = wordSpacingPercent;
   opticalMarginPixels = opticalMargin;
   optimizeLetterSpacing = optimizeSpacing;
+  optimizationThresholdPercent = thresholdPercent;
 
   // Per-paragraph RTL auto-detection: only when CSS/HTML didn't explicitly set direction.
   // Explicit dir="ltr" must be respected and not overridden by content heuristic.
@@ -1629,12 +1631,12 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
   }
   const int spareSpace = effectivePageWidth + hangingAllowance - extraStartOffset - extraEndOffset - lineWordWidthSum - totalNaturalGaps;
   // X4 HE conditional letter-spacing: do not touch visually balanced lines.
-  // Only reduce word gaps that would grow beyond 200% of the font's natural
+  // Only reduce word gaps that would grow beyond the configured percentage of the font's natural
   // (100%) spacing. The 90% minimum-space setting is already included in
   // totalNaturalGaps and spareSpace, so this compares final justified spacing
   // to the unscaled natural font spacing (not to the 90% minimum).
   // Right-edge ink closure remains independent in TextBlock::render().
-  constexpr int OPTIMIZATION_GAP_THRESHOLD_PERCENT = 200;
+  const int OPTIMIZATION_GAP_THRESHOLD_PERCENT = std::clamp<int>(optimizationThresholdPercent, 100, 150);
   int optimizationBudget = 0;
   if (optimizeLetterSpacing && effectiveAlignment == CssTextAlign::Justify &&
       !isLastLine && !blockStyle.isRtl && !hasRtlWord && !hasComplexWord &&
@@ -1711,7 +1713,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     std::stable_sort(candidates.begin(), candidates.end(),
                      [](const Candidate& a, const Candidate& b) { return a.score > b.score; });
     // Use all eligible pairs when necessary to reduce excessive inter-word
-    // spacing toward the 200% threshold. Each candidate adds at most one
+    // spacing toward the configured threshold. Each candidate adds at most one
     // pixel, so the remaining excess (if any) stays in the word spaces.
     // No arbitrary percentage-of-pairs cap or minimum correction count.
     allocated = std::min<int>(optimizationBudget, candidates.size());

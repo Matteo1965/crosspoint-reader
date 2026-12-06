@@ -26,7 +26,7 @@ namespace {
 constexpr StrId TAB_NAME_IDS[] = {StrId::STR_FONT, StrId::STR_SIZE, StrId::STR_LAYOUT, StrId::STR_STYLE};
 
 constexpr StrId LAYOUT_ROW_NAME_IDS[] = {
-    StrId::STR_LINE_SPACING,          StrId::STR_WORD_SPACING, StrId::STR_OPTICAL_MARGIN, StrId::STR_LETTER_SPACING_OPTIMIZATION, StrId::STR_EXTRA_SPACING,
+    StrId::STR_LINE_SPACING,          StrId::STR_WORD_SPACING, StrId::STR_OPTICAL_MARGIN, StrId::STR_LETTER_SPACING_OPTIMIZATION, StrId::STR_EXTRA_SPACING, StrId::STR_EXTRA_SPACING,
     StrId::STR_PARAGRAPH_INDENTATION, StrId::STR_FIXED_DIALOGUE_SPACING, StrId::STR_ALIGNMENT,    StrId::STR_SCREEN_MARGIN};
 constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_HYPHENATION_NO_PREVIEW, StrId::STR_HYPHENATION_NO_PREVIEW,
@@ -122,7 +122,9 @@ void TextSettingsActivity::rebuildRowItems() {
         item.label = sizes_[i].name.c_str();
         break;
       case Tab::Layout:
-        item.label = I18N.get(LAYOUT_ROW_NAME_IDS[i]);
+        item.label = i == static_cast<int>(LayoutRow::OptimizationThreshold)
+                         ? (I18N.getLanguage() == Language::HU ? "Optimalizációs küszöb" : "Optimization threshold")
+                         : I18N.get(LAYOUT_ROW_NAME_IDS[i]);
         break;
       case Tab::Style:
         item.label = i == static_cast<int>(StyleRow::HyphenationThreshold)
@@ -482,6 +484,18 @@ void TextSettingsActivity::confirmLayoutRow(int row) {
       SETTINGS.saveToFile();
       requestUpdate();
       break;
+    case LayoutRow::OptimizationThreshold: {
+      const char* values[] = {"100%", "110%", "120%", "130%", "140%", "150%"};
+      const int current = (std::clamp<int>(SETTINGS.letterSpacingOptimizationThreshold, 100, 150) - 100) / 10;
+      optionPopup_.show(I18N.getLanguage() == Language::HU ? "Optimalizációs küszöb" : "Optimization threshold",
+                        values, 6, current, [](int idx) {
+                          if (idx < 0 || idx > 5) return;
+                          SETTINGS.letterSpacingOptimizationThreshold = static_cast<uint8_t>(100 + 10 * idx);
+                          SETTINGS.saveToFile();
+                        });
+      requestUpdate();
+      break;
+    }
     case LayoutRow::ScreenMargin: {
       std::vector<std::string> options;
       options.reserve(8);
@@ -523,6 +537,8 @@ std::string TextSettingsActivity::layoutValueText(int row) const {
       return I18N.get(SETTINGS.opticalMargin ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF);
     case LayoutRow::LetterSpacingOptimization:
       return I18N.get(SETTINGS.letterSpacingOptimization ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF);
+    case LayoutRow::OptimizationThreshold:
+      return std::to_string(SETTINGS.letterSpacingOptimizationThreshold) + "%";
     case LayoutRow::ScreenMargin:
       return std::to_string(SETTINGS.screenMargin);
 

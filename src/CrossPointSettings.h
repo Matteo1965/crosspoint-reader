@@ -307,6 +307,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t characterSpacing = CHARACTER_SPACING_OFFSET;
   uint8_t opticalMargin = 0;
   uint8_t letterSpacingOptimization = 0;
+  uint8_t letterSpacingOptimizationThreshold = 150;  // 100..150%, in 10% increments
   int8_t getCharacterSpacing() const { return 0; }
   uint8_t textAntiAliasing = 1;
   // Short power button click behaviour
