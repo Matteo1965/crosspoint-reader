@@ -1690,7 +1690,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
         cps.push_back(utf8NextCodepoint(&cursor));
       }
       // Only measured lower-case pairs; protect potential ligatures, AA and ABA.
-      if (cps.size() < 2 || cps.size() == 3) continue;
+      if (cps.size() < 2) continue;
       for (size_t j = 1; j < cps.size(); ++j) {
         const auto a = cps[j-1], b = cps[j];
         if (a == b || (j >= 2 && cps[j-2] == b) || (j+1 < cps.size() && cps[j+1] == a)) continue;
