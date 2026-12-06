@@ -12,6 +12,45 @@
 
 #include "../../../../src/fontIds.h"
 #include "../CjkBreaks.h"
+#include "../OpticalLineCorrection.h"
+
+namespace {
+// Measure the painted right edge of the last glyph. The source returned by
+// getGlyphMetrics also supports vector/TTF fonts, not only SD .cpfont.
+int finalInkInset(const GfxRenderer& renderer, int fontId, const char* text,
+                  EpdFontFamily::Style style) {
+  const auto it = renderer.getFontMap().find(fontId);
+  if (it == renderer.getFontMap().end() || !text || !*text ||
+      style != EpdFontFamily::REGULAR) return -1;
+  const auto& font = it->second;
+  const char* cursor = text;
+  uint32_t last = 0;
+  while (*cursor) {
+    uint32_t cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&cursor));
+    if (!cp || utf8IsCombiningMark(cp) || BidiUtils::isTransparentMark(cp)) return -1;
+    last = font.applyLigatures(cp, cursor, style);
+  }
+  if (!OpticalLineCorrection::isLatinLetter(last) || !font.hasCodepoint(last, style)) return -1;
+  EpdGlyph scratch;
+  GlyphBitmapSource source;
+  const EpdGlyph* glyph = font.getGlyphMetrics(last, scratch, style, &source);
+  if (!glyph || !source.font || glyph->width == 0 || glyph->height == 0) return -1;
+  const uint8_t* bitmap = renderer.getGlyphBitmap(source, glyph);
+  if (!bitmap) return -1;
+  int rightmost = -1;
+  for (int row = 0; row < glyph->height; ++row) {
+    for (int col = 0; col < glyph->width; ++col) {
+      const int i = row * glyph->width + col;
+      const uint8_t ink = source.font->is2Bit
+          ? static_cast<uint8_t>((bitmap[i >> 2] >> (6 - ((i & 3) << 1))) & 3u)
+          : static_cast<uint8_t>((bitmap[i >> 3] & (0x80u >> (i & 7))) != 0);
+      if (ink) rightmost = std::max(rightmost, col);
+    }
+  }
+  if (rightmost < 0) return -1;
+  return std::max(0, fp4::toPixel(glyph->advanceX) - glyph->left - rightmost - 1);
+}
+} // namespace
 
 size_t TextBlock::arenaSize(const uint16_t wordCount, const bool hasFocus, const uint16_t textBytes,
                             const bool hasDisplay, const uint16_t displayBytes) {
@@ -241,6 +280,26 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
   const int8_t tracking = blockStyle.characterSpacing;
 
   const bool scanning = renderer.isFontCacheScanning();
+  int opticalExtra = 0;
+  int opticalGapsCount = 0;
+  if (!scanning && opticalTargetRight > 0 && opticalGaps.size() == numWords &&
+      numWords > 1 && !wordFontData) {
+    const uint16_t last = numWords - 1;
+    const auto style = wordStyle(last);
+    const int inset = finalInkInset(renderer, fontId, wordText(last), style);
+    if (inset >= 0) {
+      const int actualAdvance = renderer.getTextAdvanceX(
+          fontId, laidOutWord(last), style, blockStyle.characterSpacing,
+          BidiUtils::BidiBaseDir::LTR, GfxRenderer::TextMeasureMode::Rendered);
+      const int missing = opticalTargetRight - (xposArr[last] + actualAdvance - inset);
+      if (missing > 0 && missing <= OpticalLineCorrection::MAX_INK_CORRECTION_PX) {
+        for (uint16_t i = 1; i < numWords; ++i) opticalGapsCount += opticalGaps[i] != 0;
+        if (opticalGapsCount) opticalExtra = missing;
+      }
+    }
+  }
+  int opticalSlot = 0;
+  int opticalShift = 0;
   // Words in other sizes share the baseline set by the line's tallest font.
   const int ascender = lineAscent(renderer, sectionFontId);
 
@@ -366,7 +425,10 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
     const char* word = wordText(i);
     const uint8_t boundary = focusBoundary(i);
     const GfxRenderer::LaidOutText laidOut = laidOutWord(i);
-    const int wordX = xposArr[i] + x;
+    if (opticalExtra && opticalGaps[i]) {
+      opticalShift += OpticalLineCorrection::extraForSlot(opticalSlot++, opticalGapsCount, opticalExtra);
+    }
+    const int wordX = xposArr[i] + x + opticalShift;
     const EpdFontFamily::Style currentStyle = wordStyle(i);
     const auto baseDir =
         static_cast<BidiUtils::BidiBaseDir>(BidiUtils::detectParagraphLevel(word, blockStyle.isRtl ? 1 : 0));
@@ -540,7 +602,7 @@ bool TextBlock::serialize(HalFile& file) const {
   // per-word arrays and the text blob.
   serialization::writePod(file, numWords);
   serialization::writePod(file,
-                          static_cast<uint8_t>((focusPresent ? FLAG_FOCUS : 0) | (displayPresent ? FLAG_DISPLAY : 0) | (shortHyphen ? FLAG_SHORT_HYPHEN : 0) | (!spacingMasks.empty() ? FLAG_SPACING_MASK : 0)));
+                          static_cast<uint8_t>((focusPresent ? FLAG_FOCUS : 0) | (displayPresent ? FLAG_DISPLAY : 0) | (shortHyphen ? FLAG_SHORT_HYPHEN : 0) | (!spacingMasks.empty() ? FLAG_SPACING_MASK : 0) | (opticalTargetRight ? FLAG_OPTICAL_CLOSURE : 0)));
   serialization::writePod(file, textBytes);
   serialization::writePod(file, paragraphStartWord);
   if (displayPresent) {
@@ -560,6 +622,10 @@ bool TextBlock::serialize(HalFile& file) const {
       serialization::writePod(file, len);
       if (len && file.write(reinterpret_cast<const uint8_t*>(spacingMasks[i].data()), len) != len) return false;
     }
+  }
+  if (opticalTargetRight) {
+    serialization::writePod(file, opticalTargetRight);
+    if (file.write(opticalGaps.data(), numWords) != numWords) return false;
   }
   // Ruby text data
   for (size_t i = 0; i < numWords; i++) {
@@ -612,7 +678,7 @@ std::unique_ptr<TextBlock> TextBlock::deserialize(HalFile& file) {
   if (hasDisplay) {
     serialization::readPod(file, displayBytes);
   }
-  if ((flags & ~(FLAG_FOCUS | FLAG_DISPLAY | FLAG_SHORT_HYPHEN | FLAG_SPACING_MASK)) != 0 || (hasDisplay && wc == 0)) {
+  if ((flags & ~(FLAG_FOCUS | FLAG_DISPLAY | FLAG_SHORT_HYPHEN | FLAG_SPACING_MASK | FLAG_OPTICAL_CLOSURE)) != 0 || (hasDisplay && wc == 0)) {
     LOG_ERR("TXB", "Deserialization failed: bad flags 0x%02X", flags);
     return nullptr;
   }
@@ -705,6 +771,14 @@ std::unique_ptr<TextBlock> TextBlock::deserialize(HalFile& file) {
         }
       }
     }
+  }
+  if (flags & FLAG_OPTICAL_CLOSURE) {
+    serialization::readPod(file, block->opticalTargetRight);
+    if (!block->opticalTargetRight || wc < 2) return nullptr;
+    block->opticalGaps.resize(wc);
+    if (file.read(block->opticalGaps.data(), wc) != wc) return nullptr;
+    if (block->opticalGaps[0]) return nullptr;
+    for (uint8_t gap : block->opticalGaps) if (gap > 1) return nullptr;
   }
   // Ruby text data. Ruby is a CJK feature, so for nearly every book every entry here
   // is the empty string. Materializing the vector regardless costs wordCount * 24 bytes

@@ -2045,6 +2045,31 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     sourceRanges.push_back({start, end});
   }
 
+  // Match the X4 Hungarian Edition: reserve per-gap positions for an
+  // ink-edge correction that runs only after rendered glyph metrics are known.
+  // The earlier justification remainder has ALREADY been distributed.
+  std::vector<uint8_t> opticalGaps;
+  if (effectiveAlignment == CssTextAlign::Justify && !isLastLine &&
+      !blockStyle.isRtl && !hasRtlWord && !hasComplexWord && !willReorder &&
+      lineRubyTexts.empty() && lineLinks.empty() && !lineHasFocusSplit &&
+      lineWordCount > 1 && effectivePageWidth > 0 && effectivePageWidth <= UINT16_MAX) {
+    bool eligible = true;
+    opticalGaps.assign(lineWordCount, 0);
+    int gaps = 0;
+    for (size_t i = 0; i < lineWordCount; ++i) {
+      const size_t logical = lastBreakAt + i;
+      if (getWordStyleAt(logical) != EpdFontFamily::REGULAR ||
+          wordFontId(logical, fontId) != fontId ||
+          (wordStyles[logical] & TextBlock::DISCRETIONARY_HYPHEN_FLAG) ||
+          lineWords[i] == " ") { eligible = false; break; }
+      if (i > 0) {
+        if (continuesVec[logical] || noSpaceBeforeVec[logical]) { eligible = false; break; }
+        if (!(fixedFirstGap && i == 1)) { opticalGaps[i] = 1; ++gaps; }
+      }
+    }
+    if (!eligible || gaps != static_cast<int>(actualGapCount)) opticalGaps.clear();
+  }
+
   if (!lineHasFocusSplit) {
     // TextBlock flattens the vectors into its arena; they stay owned here and die at return.
     auto block = makeUniqueNoThrow<TextBlock>(lineWords, lineXPos, lineWordStyles, std::vector<uint8_t>{},
@@ -2059,7 +2084,9 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
       return;
     }
     block->setShortHyphen(opticalMarginPixels != 0 && !blockStyle.isRtl && !hasRtlWord && !hasComplexWord);
-  block->setSpacingMasks(std::move(spacingMasks));
+    if (!opticalGaps.empty()) block->setOpticalClosure(
+        static_cast<uint16_t>(effectivePageWidth), std::move(opticalGaps));
+    block->setSpacingMasks(std::move(spacingMasks));
     processLine(std::move(block), lineVisibleOffset);
     return;
   }

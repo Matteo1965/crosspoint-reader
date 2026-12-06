@@ -73,6 +73,7 @@ class TextBlock final : public Block {
   static constexpr uint8_t FLAG_DISPLAY = 2;
   static constexpr uint8_t FLAG_SHORT_HYPHEN = 4;
   static constexpr uint8_t FLAG_SPACING_MASK = 8;
+  static constexpr uint8_t FLAG_OPTICAL_CLOSURE = 16;
 
   uint16_t numWords = 0;
   uint16_t paragraphStartWord = UINT16_MAX;  // Visual index of the paragraph's first logical word.
@@ -82,6 +83,8 @@ class TextBlock final : public Block {
   bool displayPresent = false;
   bool shortHyphen = false;
   std::vector<std::string> spacingMasks;
+  uint16_t opticalTargetRight = 0;
+  std::vector<uint8_t> opticalGaps;
   bool isValid = true;
   // The ONLY allocation: makeUniqueNoThrow, so OOM yields an invalid block
   // instead of abort() (bare new is not nothrow with -fno-exceptions).
@@ -130,6 +133,12 @@ class TextBlock final : public Block {
   TextBlock& operator=(const TextBlock&) = delete;
 
   void setSpacingMasks(std::vector<std::string> masks) { spacingMasks = std::move(masks); }
+  void setOpticalClosure(uint16_t target, std::vector<uint8_t> gaps) {
+    if (target && gaps.size() == numWords) {
+      opticalTargetRight = target;
+      opticalGaps = std::move(gaps);
+    }
+  }
   void setShortHyphen(bool enabled) { shortHyphen = enabled; }
   void setBlockStyle(const BlockStyle& blockStyle) { this->blockStyle = blockStyle; }
   const BlockStyle& getBlockStyle() const { return blockStyle; }
