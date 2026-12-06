@@ -18,6 +18,7 @@
 
 #include "CjkBreaks.h"
 #include "BitterSpacingScores.h"
+#include "OpticalLineCorrection.h"
 #include "TokenBoundary.h"
 #include "hyphenation/HyphenationCommon.h"
 #include "hyphenation/Hyphenator.h"
@@ -1689,15 +1690,22 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
         offsets.push_back(cursor - start);
         cps.push_back(utf8NextCodepoint(&cursor));
       }
-      // Only measured lower-case pairs; protect potential ligatures, AA and ABA.
+      // Candidate pairs must be Latin letters. Unmeasured pairs (e.g. at
+      // uppercase initials) get the weakest measured Bitter 16 pt score,
+      // instead of being excluded. Keep AA/ABA and ligature protections.
       if (cps.size() < 2) continue;
       for (size_t j = 1; j < cps.size(); ++j) {
         const auto a = cps[j-1], b = cps[j];
+        if (!OpticalLineCorrection::isLatinLetter(a) ||
+            !OpticalLineCorrection::isLatinLetter(b) ||
+            a == 0x00D7u || b == 0x00D7u ||
+            a == 0x00F7u || b == 0x00F7u) continue;
         if (a == b || (j >= 2 && cps[j-2] == b) || (j+1 < cps.size() && cps[j+1] == a)) continue;
         // A selected offset must survive the native renderer's f-ligatures.
         if (a == 'f' && (b == 'f' || b == 'i' || b == 'l' || b == 'j' || b == 't')) continue;
-        const auto score = BitterSpacingScores::scoreForPair(a,b,16);
-        if (score) candidates.push_back({i,offsets[j],score});
+        const auto measured = BitterSpacingScores::scoreForPair(a,b,16);
+        const uint8_t score = measured ? measured : BitterSpacingScores::MIN_SCORE_16;
+        candidates.push_back({i,offsets[j],score});
       }
     }
     std::stable_sort(candidates.begin(), candidates.end(),

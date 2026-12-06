@@ -1243,6 +1243,10 @@ constexpr PairScore PAIRS[] = {
 static_assert(sizeof(PAIRS) / sizeof(PAIRS[0]) == 1225,
               "Bitter score table must contain 1225 ordered pairs");
 
+// Minimum of all 1225 measured Bitter 16 pt scores (verified against PAIRS).
+// Used only for otherwise eligible Latin-letter pairs missing from the table.
+constexpr uint8_t MIN_SCORE_16 = 35;
+
 inline uint8_t scoreForPair(const uint32_t left, const uint32_t right,
                             const uint8_t pointSize) {
   if (left > 0xFFFFu || right > 0xFFFFu) return 0;

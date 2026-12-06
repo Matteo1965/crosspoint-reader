@@ -99,7 +99,9 @@ namespace {
 //      above the 150% natural word-gap threshold (HU-METALIO-PLUS-033).
 // v88: include three-codepoint words as optical tracking candidates
 //      while preserving AA/ABA and ligature protections (HU-METALIO-PLUS-034).
-constexpr uint8_t SECTION_FILE_VERSION = 88;
+// v89: include unmeasured Latin-letter pairs at minimum optical score
+//      (HU-METALIO-PLUS-035).
+constexpr uint8_t SECTION_FILE_VERSION = 89;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
