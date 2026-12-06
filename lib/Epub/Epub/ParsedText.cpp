@@ -1628,10 +1628,12 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
   }
   const int spareSpace = effectivePageWidth + hangingAllowance - extraStartOffset - extraEndOffset - lineWordWidthSum - totalNaturalGaps;
   // X4 HE conditional letter-spacing: do not touch visually balanced lines.
-  // Only reduce word gaps that would grow beyond 130% of the font's natural
-  // (100%) spacing. The remainder remains in inter-word gaps, and optical
-  // right-edge closure is handled independently by TextBlock::render().
-  constexpr int OPTIMIZATION_GAP_THRESHOLD_PERCENT = 130;
+  // Only reduce word gaps that would grow beyond 150% of the font's natural
+  // (100%) spacing. The 90% minimum-space setting is already included in
+  // totalNaturalGaps and spareSpace, so this compares final justified spacing
+  // to the unscaled natural font spacing (not to the 90% minimum).
+  // Right-edge ink closure remains independent in TextBlock::render().
+  constexpr int OPTIMIZATION_GAP_THRESHOLD_PERCENT = 150;
   int optimizationBudget = 0;
   if (optimizeLetterSpacing && effectiveAlignment == CssTextAlign::Justify &&
       !isLastLine && !blockStyle.isRtl && !hasRtlWord && !hasComplexWord &&
@@ -1700,7 +1702,14 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     }
     std::stable_sort(candidates.begin(), candidates.end(),
                      [](const Candidate& a, const Candidate& b) { return a.score > b.score; });
-    allocated = std::min<int>(optimizationBudget, candidates.size());
+    // An excess-gap trigger alone is not enough to justify altering letters:
+    // keep the modified pairs below 20% of the eligible pair population and
+    // require a meaningful reduction of at least 1 px per real word gap.
+    // These are conservative test heuristics, separate from the 150% threshold.
+    const int pairLimit = static_cast<int>(candidates.size() / 5);
+    const int proposed = std::min({optimizationBudget, pairLimit,
+                                   static_cast<int>(candidates.size())});
+    allocated = proposed >= static_cast<int>(actualGapCount) ? proposed : 0;
     if (allocated) {
       spacingMasks.resize(lineWordCount);
       for (int k = 0; k < allocated; ++k) {
