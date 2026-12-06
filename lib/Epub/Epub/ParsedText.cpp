@@ -1627,13 +1627,40 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     }
   }
   const int spareSpace = effectivePageWidth + hangingAllowance - extraStartOffset - extraEndOffset - lineWordWidthSum - totalNaturalGaps;
-  // Rank eligible gaps using the fixed Bitter 16 pt statistics for every font family.
-  // Pixel allocation follows the pair rankings, not the selected font's identity.
+  // X4 HE conditional letter-spacing: do not touch visually balanced lines.
+  // Only reduce word gaps that would grow beyond 130% of the font's natural
+  // (100%) spacing. The remainder remains in inter-word gaps, and optical
+  // right-edge closure is handled independently by TextBlock::render().
+  constexpr int OPTIMIZATION_GAP_THRESHOLD_PERCENT = 130;
+  int optimizationBudget = 0;
+  if (optimizeLetterSpacing && effectiveAlignment == CssTextAlign::Justify &&
+      !isLastLine && !blockStyle.isRtl && !hasRtlWord && !hasComplexWord &&
+      spareSpace > 0 && actualGapCount > 0 && lineRubyTexts.empty()) {
+    int natural100Gaps = 0;
+    size_t normalGapCount = 0;
+    for (size_t i = 1; i < lineWordCount; ++i) {
+      const size_t logical = lastBreakAt + i;
+      if (!(fixedFirstGap && i == 1) &&
+          !continuesVec[logical] && !noSpaceBeforeVec[logical]) {
+        natural100Gaps += renderer.getSpaceAdvance(
+            fontId, lastCodepoint(lineWords[i - 1]), firstCodepoint(lineWords[i]),
+            lineWordStyles[i - 1]);
+        ++normalGapCount;
+      }
+    }
+    // A nonstandard gap (CJK, glued text, etc.) is not comparable to the
+    // normal space metric. Leave it to the existing justification algorithm.
+    if (normalGapCount == actualGapCount && natural100Gaps > 0) {
+      const int allowedTotal = (natural100Gaps * OPTIMIZATION_GAP_THRESHOLD_PERCENT + 99) / 100;
+      const int actualTotal = totalNaturalGaps + spareSpace;
+      optimizationBudget = std::clamp(actualTotal - allowedTotal, 0, spareSpace);
+    }
+  }
+  // Rank eligible letter pairs using the fixed Bitter 16 pt statistics.
+  // Only spend pixels from the excess-gap budget, not the entire spare space.
   std::vector<std::string> spacingMasks;
   int allocated = 0;
-  bool optimizeLine = optimizeLetterSpacing && effectiveAlignment == CssTextAlign::Justify &&
-      !isLastLine && !blockStyle.isRtl && !hasRtlWord && !hasComplexWord && spareSpace > 0 &&
-      actualGapCount > 0 && lineRubyTexts.empty();
+  bool optimizeLine = optimizationBudget > 0;
   if (optimizeLine) {
     for (size_t i = 0; i < lineWordCount; ++i) {
       const size_t logical = lastBreakAt + i;
@@ -1673,7 +1700,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     }
     std::stable_sort(candidates.begin(), candidates.end(),
                      [](const Candidate& a, const Candidate& b) { return a.score > b.score; });
-    allocated = std::min<int>(spareSpace, candidates.size());
+    allocated = std::min<int>(optimizationBudget, candidates.size());
     if (allocated) {
       spacingMasks.resize(lineWordCount);
       for (int k = 0; k < allocated; ++k) {
