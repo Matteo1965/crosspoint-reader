@@ -1629,12 +1629,12 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
   }
   const int spareSpace = effectivePageWidth + hangingAllowance - extraStartOffset - extraEndOffset - lineWordWidthSum - totalNaturalGaps;
   // X4 HE conditional letter-spacing: do not touch visually balanced lines.
-  // Only reduce word gaps that would grow beyond 150% of the font's natural
+  // Only reduce word gaps that would grow beyond 200% of the font's natural
   // (100%) spacing. The 90% minimum-space setting is already included in
   // totalNaturalGaps and spareSpace, so this compares final justified spacing
   // to the unscaled natural font spacing (not to the 90% minimum).
   // Right-edge ink closure remains independent in TextBlock::render().
-  constexpr int OPTIMIZATION_GAP_THRESHOLD_PERCENT = 150;
+  constexpr int OPTIMIZATION_GAP_THRESHOLD_PERCENT = 200;
   int optimizationBudget = 0;
   if (optimizeLetterSpacing && effectiveAlignment == CssTextAlign::Justify &&
       !isLastLine && !blockStyle.isRtl && !hasRtlWord && !hasComplexWord &&
@@ -1711,7 +1711,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     std::stable_sort(candidates.begin(), candidates.end(),
                      [](const Candidate& a, const Candidate& b) { return a.score > b.score; });
     // Use all eligible pairs when necessary to reduce excessive inter-word
-    // spacing toward the 150% threshold. Each candidate adds at most one
+    // spacing toward the 200% threshold. Each candidate adds at most one
     // pixel, so the remaining excess (if any) stays in the word spaces.
     // No arbitrary percentage-of-pairs cap or minimum correction count.
     allocated = std::min<int>(optimizationBudget, candidates.size());

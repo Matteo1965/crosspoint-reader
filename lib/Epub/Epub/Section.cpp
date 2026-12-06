@@ -101,7 +101,9 @@ namespace {
 //      while preserving AA/ABA and ligature protections (HU-METALIO-PLUS-034).
 // v89: include unmeasured Latin-letter pairs at minimum optical score
 //      (HU-METALIO-PLUS-035).
-constexpr uint8_t SECTION_FILE_VERSION = 89;
+// v90: raise conditional tracking's natural word-space threshold to 200%
+//      (HU-METALIO-PLUS-036).
+constexpr uint8_t SECTION_FILE_VERSION = 90;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
