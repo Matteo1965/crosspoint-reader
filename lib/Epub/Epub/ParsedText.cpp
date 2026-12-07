@@ -1636,7 +1636,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
   // totalNaturalGaps and spareSpace, so this compares final justified spacing
   // to the unscaled natural font spacing (not to the 90% minimum).
   // Right-edge ink closure remains independent in TextBlock::render().
-  const int OPTIMIZATION_GAP_THRESHOLD_PERCENT = std::clamp<int>(optimizationThresholdPercent, 100, 150);
+  const int OPTIMIZATION_GAP_THRESHOLD_PERCENT = std::clamp<int>(optimizationThresholdPercent, 100, 200);
   int optimizationBudget = 0;
   if (optimizeLetterSpacing && effectiveAlignment == CssTextAlign::Justify &&
       !isLastLine && !blockStyle.isRtl && !hasRtlWord && !hasComplexWord &&

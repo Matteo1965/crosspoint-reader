@@ -219,9 +219,16 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   extraParagraphSpacingPercent = doc["extraParagraphSpacingPercent"] | static_cast<uint8_t>(100);
   if (extraParagraphSpacingPercent > 100 || extraParagraphSpacingPercent % 25) extraParagraphSpacingPercent = 100;
   fixedDialogueSpacing = (doc["fixedDialogueSpacing"] | 0) ? 1 : 0;
-  letterSpacingOptimizationThreshold = doc["letterSpacingOptimizationThreshold"] | static_cast<uint8_t>(150);
-  if (letterSpacingOptimizationThreshold < 100 || letterSpacingOptimizationThreshold > 150 ||
-      letterSpacingOptimizationThreshold % 10 != 0) letterSpacingOptimizationThreshold = 150;
+  // Migrate old 100..150% (10% steps) to the nearest new 20% step.
+  // Midpoints round up: 110->120, 130->140, 150->160.
+  const int savedOptimizationThreshold = doc["letterSpacingOptimizationThreshold"] | 160;
+  const int validOptimizationThreshold =
+      (savedOptimizationThreshold >= 100 && savedOptimizationThreshold <= 200)
+          ? savedOptimizationThreshold
+          : 160;
+  letterSpacingOptimizationThreshold = static_cast<uint8_t>(
+      std::clamp(100 + ((validOptimizationThreshold - 100 + 10) / 20) * 20, 100, 200));
+  if (savedOptimizationThreshold != letterSpacingOptimizationThreshold) needsResave = true;
   hyphenationThreshold = doc["hyphenationThreshold"] | static_cast<uint8_t>(2);
   if (hyphenationThreshold > 4) hyphenationThreshold = 2;
   softHyphenEnabled = (doc["softHyphenEnabled"] | static_cast<uint8_t>(0)) ? 1 : 0;

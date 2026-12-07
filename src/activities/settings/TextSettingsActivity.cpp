@@ -485,12 +485,12 @@ void TextSettingsActivity::confirmLayoutRow(int row) {
       requestUpdate();
       break;
     case LayoutRow::OptimizationThreshold: {
-      const char* values[] = {"100%", "110%", "120%", "130%", "140%", "150%"};
-      const int current = (std::clamp<int>(SETTINGS.letterSpacingOptimizationThreshold, 100, 150) - 100) / 10;
+      const char* values[] = {"100%", "120%", "140%", "160%", "180%", "200%"};
+      const int current = (std::clamp<int>(SETTINGS.letterSpacingOptimizationThreshold, 100, 200) - 100) / 20;
       optionPopup_.show(I18N.getLanguage() == Language::HU ? "Optimalizációs küszöb" : "Optimization threshold",
                         values, 6, current, [](int idx) {
                           if (idx < 0 || idx > 5) return;
-                          SETTINGS.letterSpacingOptimizationThreshold = static_cast<uint8_t>(100 + 10 * idx);
+                          SETTINGS.letterSpacingOptimizationThreshold = static_cast<uint8_t>(100 + 20 * idx);
                           SETTINGS.saveToFile();
                         });
       requestUpdate();
