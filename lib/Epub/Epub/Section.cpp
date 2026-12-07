@@ -104,7 +104,9 @@ namespace {
 // v90: raise conditional tracking's natural word-space threshold to 200%
 //      (HU-METALIO-PLUS-036).
 // v91: persist adjustable optimization threshold in section cache header.
-constexpr uint8_t SECTION_FILE_VERSION = 91;
+// v92: optimize eligible letter pairs despite glued or continuation tokens;
+//      evaluate ordinary gaps independently in mixed-boundary lines.
+constexpr uint8_t SECTION_FILE_VERSION = 92;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects

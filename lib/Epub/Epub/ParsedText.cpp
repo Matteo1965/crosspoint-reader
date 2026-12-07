@@ -1653,35 +1653,46 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
         ++normalGapCount;
       }
     }
-    // A nonstandard gap (CJK, glued text, etc.) is not comparable to the
-    // normal space metric. Leave it to the existing justification algorithm.
-    if (normalGapCount == actualGapCount && natural100Gaps > 0) {
+    // Mixed token boundaries must not disable tracking for the whole line.
+    // Evaluate the ordinary word gaps only: each receives the same share of
+    // justification as other eligible gaps, while glued/continued tokens
+    // contribute neither a natural word space nor a threshold allowance.
+    if (normalGapCount > 0 && natural100Gaps > 0) {
+      int scaledNormalGaps = 0;
+      for (size_t i = 1; i < lineWordCount; ++i) {
+        const size_t logical = lastBreakAt + i;
+        if (!(fixedFirstGap && i == 1) &&
+            !continuesVec[logical] && !noSpaceBeforeVec[logical]) {
+          scaledNormalGaps += scaleSpace(
+              renderer.getSpaceAdvance(fontId, lastCodepoint(lineWords[i - 1]),
+                                       firstCodepoint(lineWords[i]), lineWordStyles[i - 1]),
+              wordSpacingPercent);
+        }
+      }
       const int allowedTotal = (natural100Gaps * OPTIMIZATION_GAP_THRESHOLD_PERCENT + 99) / 100;
-      const int actualTotal = totalNaturalGaps + spareSpace;
-      optimizationBudget = std::clamp(actualTotal - allowedTotal, 0, spareSpace);
+      const int normalShare = static_cast<int>(
+          (static_cast<int64_t>(spareSpace) * static_cast<int64_t>(normalGapCount)) /
+          static_cast<int64_t>(actualGapCount));
+      const int normalExcess = std::max(0, scaledNormalGaps + normalShare - allowedTotal);
+      // A corrected letter pixel reduces total stretching by one pixel.
+      // Keep within the actual spare-space budget, as before.
+      optimizationBudget = std::min(spareSpace, normalExcess);
     }
   }
   // Rank eligible letter pairs using the fixed Bitter 16 pt statistics.
   // Only spend pixels from the excess-gap budget, not the entire spare space.
   std::vector<std::string> spacingMasks;
   int allocated = 0;
-  bool optimizeLine = optimizationBudget > 0;
-  if (optimizeLine) {
-    for (size_t i = 0; i < lineWordCount; ++i) {
-      const size_t logical = lastBreakAt + i;
-      if (wordFocusBoundary[logical] != 0 ||
-          (i && (continuesVec[logical] || noSpaceBeforeVec[logical]))) {
-        optimizeLine = false;
-        break;
-      }
-    }
-  }
-  if (optimizeLine) {
+  // Keep the 150% (or user-selected) trigger, but never veto an entire
+  // line because one token boundary is glued, continued, or focus-split.
+  // Such words are skipped individually in the candidate loop below.
+  if (optimizationBudget > 0) {
     struct Candidate { size_t word; size_t offset; uint8_t score; };
     std::vector<Candidate> candidates;
     for (size_t i = 0; i < lineWordCount; ++i) {
       const size_t logical = lastBreakAt + i;
-      if (getWordStyleAt(logical) != EpdFontFamily::REGULAR ||
+      if (wordFocusBoundary[logical] != 0 ||
+          getWordStyleAt(logical) != EpdFontFamily::REGULAR ||
           (wordStyles[logical] & TextBlock::DISCRETIONARY_HYPHEN_FLAG)) continue;
       const auto& w = lineWords[i];
       std::vector<uint32_t> cps;
