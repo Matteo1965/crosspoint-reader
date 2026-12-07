@@ -354,3 +354,87 @@ TEST(HyphenationEval, HungarianGenuineDoubledDigraphsRemainExtended) {
 
   Hyphenator::setHungarianExtended(false);
 }
+
+TEST(HungarianHyphenation, KobaltCuratedCompoundFamilies) {
+  struct Case { const char* word; const char* left; };
+  static constexpr Case cases[] = {
+      {"meggyull", "meg"},
+      {"meggyújt", "meg"},
+      {"meggyón", "meg"},
+      {"meggyőz", "meg"},
+      {"meggyaláz", "meg"},
+      {"kisszék", "kis"},
+      {"kisszoba", "kis"},
+      {"kisszekrény", "kis"},
+      {"ruhásszekrény", "ruhás"},
+      {"vasszeg", "vas"},
+      {"cipősszekrény", "cipős"},
+      {"hússzelet", "hús"},
+      {"ideggyógyász", "ideg"},
+      {"gyorsszolgálat", "gyors"},
+      {"gyorssztráda", "gyors"},
+      {"gyorssztrádá", "gyors"},
+      {"okosszemüveg", "okos"},
+      {"nyolccsillag", "nyolc"},
+      {"arccsont", "arc"},
+      {"színnyom", "szín"},
+      {"tánccsoport", "tánc"},
+      {"habarcsszerű", "habarcs"},
+      {"leggyors", "leg"},
+      {"rosszindulat", "rossz"},
+      {"rosszíz", "rossz"},
+      {"elad", "el"},
+      {"eles", "el"},
+      {"elakad", "el"},
+      {"megad", "meg"},
+      {"megír", "meg"},
+      {"felad", "fel"},
+      {"felemel", "fel"},
+      {"fölemel", "föl"},
+      {"föláll", "föl"},
+      {"lead", "le"},
+      {"leír", "le"},
+      {"bead", "be"},
+      {"beír", "be"},
+      {"kiad", "ki"},
+      {"kiír", "ki"},
+      {"átad", "át"},
+      {"átve", "át"},
+      {"átutal", "át"},
+      {"átértékel", "át"},
+      {"átalszik", "át"},
+      {"átalud", "át"},
+      {"ráad", "rá"},
+      {"ráír", "rá"},
+      {"aláír", "alá"},
+      {"aláad", "alá"},
+      {"túlad", "túl"},
+      {"túlír", "túl"},
+      {"utóirat", "utó"},
+      {"utóhang", "utó"},
+      {"idead", "ide"},
+      {"ideér", "ide"},
+      {"odaad", "oda"},
+      {"odaér", "oda"},
+      {"előad", "elő"},
+      {"előír", "elő"},
+      {"szétad", "szét"},
+      {"szétes", "szét"},
+  };
+  for (const auto& tc : cases) {
+    const auto breaks = Hyphenator::breakOffsetsForLanguageExtended(tc.word, false, "hu");
+    const size_t split = std::string(tc.left).size();
+    const auto it = std::find_if(breaks.begin(), breaks.end(), [split](const auto& b) {
+      return b.byteOffset == split;
+    });
+    ASSERT_NE(it, breaks.end()) << tc.word;
+    if (it != breaks.end()) {
+      EXPECT_EQ(it->replacement, Hyphenator::Replacement::None) << tc.word;
+      EXPECT_TRUE(it->requiresInsertedHyphen) << tc.word;
+    }
+  }
+  const auto natural = Hyphenator::breakOffsetsForLanguageExtended("meggyes", false, "hu");
+  EXPECT_TRUE(std::any_of(natural.begin(), natural.end(), [](const auto& b) {
+    return b.byteOffset == 3 && b.replacement == Hyphenator::Replacement::AppendY;
+  }));
+}
