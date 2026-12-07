@@ -35,11 +35,11 @@ jobs:
         include:
           - env: gh_release
             label: X4
-            artifact: CrossPoint-HungarianEdition-1.6.5-X4
+            artifact: CPHUN-225-X4
             firmware: firmware-x4.bin
           - env: x4c-gh_release
             label: X4 Classic
-            artifact: CrossPoint-HungarianEdition-1.6.5-X4-Classic
+            artifact: CPHUN-225-X4-Classic
             firmware: firmware-x4-classic.bin
 
     steps:
