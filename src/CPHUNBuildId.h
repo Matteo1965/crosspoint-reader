@@ -2,7 +2,7 @@
 
 // Public Hungarian Edition release build.
 
-// CPHUN-224: Library/List/Grid + Home layout stabilization.
+// CPHUN-225: restore vetted Hungarian compound guards on X4/X4 Classic.
 
-#define CPHUN_BUILD_ID "CPHUN-261007-224"
-#define CPHUN_BUILD_DATE "Oct-7 2026"
+#define CPHUN_BUILD_ID "CPHUN-261207-225"
+#define CPHUN_BUILD_DATE "Dec-7 2026"
