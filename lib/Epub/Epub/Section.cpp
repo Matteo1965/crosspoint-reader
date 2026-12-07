@@ -107,7 +107,8 @@ namespace {
 // v92: optimize eligible letter pairs despite glued or continuation tokens;
 //      evaluate ordinary gaps independently in mixed-boundary lines.
 // v93: offer 100..200% optimization threshold in 20% steps; migrate saved values.
-constexpr uint8_t SECTION_FILE_VERSION = 93;
+// v94: protect meg+gyújt compounds from erroneous ggy reconstruction.
+constexpr uint8_t SECTION_FILE_VERSION = 94;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects

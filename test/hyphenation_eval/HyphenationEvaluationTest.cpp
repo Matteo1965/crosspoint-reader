@@ -232,14 +232,17 @@ TEST(HungarianHyphenation, Cphun224CompoundGuards) {
   using Replacement = Hyphenator::Replacement;
   // A compound boundary after "meg" is real; it must not be rewritten as
   // the doubled "ggy" consonant (megy-győzzék is wrong).
-  for (const auto& word : {"meggyőz", "meggyőzzék", "meggyull", "meggyón"}) {
+  for (const auto& word : {"meggyőz", "meggyőzzék", "meggyull", "meggyón",
+                           "meggyújt", "meggyújtotta", "meggyújtották"}) {
     const auto breaks = Hyphenator::breakOffsetsForLanguageExtended(word, false, "hu");
     const auto boundary = std::find_if(breaks.begin(), breaks.end(),
                                       [](const auto& b) { return b.byteOffset == 3; });
     EXPECT_NE(boundary, breaks.end()) << word;
     if (boundary != breaks.end()) EXPECT_EQ(boundary->replacement, Replacement::None) << word;
+    // At the meg|gy... boundary the replacement would incorrectly create
+    // "megy-gy..." instead of the genuine compound split "meg-gy...".
     EXPECT_FALSE(std::any_of(breaks.begin(), breaks.end(), [](const auto& b) {
-      return b.byteOffset == 2 && b.replacement == Replacement::AppendY;
+      return b.byteOffset == 3 && b.replacement == Replacement::AppendY;
     })) << word;
   }
   // Real geminate multigraphs retain their extended reconstruction rule.
