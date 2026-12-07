@@ -433,6 +433,14 @@ TEST(HungarianHyphenation, KobaltCuratedCompoundFamilies) {
       EXPECT_TRUE(it->requiresInsertedHyphen) << tc.word;
     }
   }
+  // Numeral compound boundaries from current Picco/Metalio integration.
+  for (const auto& tc : {std::pair<const char*, const char*>{"tizennyolc", "tizen"}, std::pair<const char*, const char*>{"harmincnyolc", "harminc"}, std::pair<const char*, const char*>{"negyvennyolc", "negyven"}, std::pair<const char*, const char*>{"ötvennyolc", "ötven"}, std::pair<const char*, const char*>{"hatvannyolc", "hatvan"}, std::pair<const char*, const char*>{"hetvennyolc", "hetven"}, std::pair<const char*, const char*>{"nyolcvannyolc", "nyolcvan"}, std::pair<const char*, const char*>{"kilencvennyolc", "kilencven"}}) {
+    const auto breaks = Hyphenator::breakOffsetsForLanguageExtended(tc.first, false, "hu");
+    const size_t split = std::string(tc.second).size();
+    EXPECT_TRUE(std::any_of(breaks.begin(), breaks.end(), [split](const auto& b) {
+      return b.byteOffset == split && b.replacement == Hyphenator::Replacement::None;
+    })) << tc.first;
+  }
   const auto natural = Hyphenator::breakOffsetsForLanguageExtended("meggyes", false, "hu");
   EXPECT_TRUE(std::any_of(natural.begin(), natural.end(), [](const auto& b) {
     return b.byteOffset == 3 && b.replacement == Hyphenator::Replacement::AppendY;

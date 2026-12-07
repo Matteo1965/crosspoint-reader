@@ -274,6 +274,15 @@ static constexpr HungarianCompoundStemRule kHungarianCompoundStemRules[] = {
     {U"gyors", U"szolgálat"}, {U"okos", U"szemüveg"},    {U"nyolc", U"csillag"},
     {U"arc", U"csont"},       {U"szín", U"nyom"},        {U"tánc", U"csoport"},
     {U"rossz", U"indulat"},    {U"rossz", U"íz"},
+    // Numeral compound boundaries already validated in Picco/Metalio.
+    {U"tizen", U"nyolc"},
+    {U"harminc", U"nyolc"},
+    {U"negyven", U"nyolc"},
+    {U"ötven", U"nyolc"},
+    {U"hatvan", U"nyolc"},
+    {U"hetven", U"nyolc"},
+    {U"nyolcvan", U"nyolc"},
+    {U"kilencven", U"nyolc"},
     // Kobalt Hungarian Edition: restored compound and curated prefix+stem guards.
     {U"meg", U"gyújt"},
     {U"gyors", U"sztráda"},
