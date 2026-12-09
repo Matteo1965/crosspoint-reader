@@ -47,7 +47,7 @@ constexpr ThemeMetrics values = {.batteryWidth = 15,
                                  // without overlap); shrunk by the homeTopPadding growth above so
                                  // the menu keeps its position.
                                  .homeCoverHeight = 490,
-                                 .homeCoverTileHeight = 515,
+                                 .homeCoverTileHeight = 535,
                                  .homeRecentBooksCount = 1,
                                  .homeContinueReadingInMenu = false,
                                  .homeMenuTopOffset = 22,

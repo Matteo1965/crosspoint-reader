@@ -75,7 +75,8 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
   const int tileY = rect.y;
   const bool hasContinueReading = !recentBooks.empty();
   coverWidth = std::min(tileWidth, RoundedRaffMetrics::values.homeCoverHeight * 2 / 3);
-  const int imgY = tileY + (tileHeight - RoundedRaffMetrics::values.homeCoverHeight) / 2;
+  // Reserve the bottom of the tile for reading progress, not vertical cover centering.
+  const int imgY = tileY + 8;
   const int tileX = rect.x + RoundedRaffMetrics::values.contentSidePadding;
 
   // Draw book card regardless, fill with message based on `hasContinueReading`
@@ -143,9 +144,8 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
 
     // Book progress sits below the cover, separate from the cached cover image.
     // Unknown progress stays an empty track; it never triggers EPUB pagination.
-    const int progressInset = 28;
-    const int progressX = tileX + progressInset;
-    const int progressWidth = tileWidth - 2 * progressInset;
+    const int progressX = tileX + (tileWidth - coverWidth) / 2;
+    const int progressWidth = coverWidth;
     const int progressY = imgY + RoundedRaffMetrics::values.homeCoverHeight + 12;
     if (progressWidth > 0 && progressY + 8 < tileY + tileHeight) {
       renderer.fillRect(progressX, progressY, progressWidth, 6, false);
@@ -176,7 +176,10 @@ void RoundedRaffTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int butt
       rect.y == RoundedRaffMetrics::values.homeTopPadding +
                     RoundedRaffMetrics::values.homeCoverTileHeight +
                     RoundedRaffMetrics::values.homeMenuTopOffset) {
-    constexpr int menuInset = 36;
+    // Match the visible book cover edges, not the gray/white outer tile.
+    const int coverSideInset = RoundedRaffMetrics::values.contentSidePadding +
+        (rect.width - 2 * RoundedRaffMetrics::values.contentSidePadding - coverWidth) / 2;
+    const int menuInset = std::max(RoundedRaffMetrics::values.contentSidePadding, coverSideInset);
     constexpr int horizontalPad = 14;
     constexpr int rowGap = 16;
     const int cellWidth = (rect.width - 2 * menuInset) / 2;
