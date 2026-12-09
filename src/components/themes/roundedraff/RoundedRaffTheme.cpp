@@ -55,9 +55,9 @@ void RoundedRaffTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const 
   BaseTheme::drawHeader(renderer, rect, nullptr, nullptr, false);
   if (!title || !*title) return;
   const int width = rect.width - 2 * RoundedRaffMetrics::values.headerSidePadding;
-  const std::string name = renderer.truncatedText(UI_14_FONT_ID, title, width, EpdFontFamily::BOLD);
-  const int nameWidth = renderer.getTextWidth(UI_14_FONT_ID, name.c_str(), EpdFontFamily::BOLD);
-  renderer.drawText(UI_14_FONT_ID, rect.x + (rect.width - nameWidth) / 2, rect.y + 43,
+  const std::string name = renderer.truncatedText(UI_12_FONT_ID, title, width, EpdFontFamily::BOLD);
+  const int nameWidth = renderer.getTextWidth(UI_12_FONT_ID, name.c_str(), EpdFontFamily::BOLD);
+  renderer.drawText(UI_12_FONT_ID, rect.x + (rect.width - nameWidth) / 2, rect.y + 43,
                     name.c_str(), true, EpdFontFamily::BOLD);
   if (subtitle && *subtitle) {
     const std::string author = renderer.truncatedText(UI_12_FONT_ID, subtitle, width);
