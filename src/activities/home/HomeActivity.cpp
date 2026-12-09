@@ -506,7 +506,7 @@ void HomeActivity::loop() {
     int x = -1, y = -1;
     const bool down = mappedInput.wasScreenTouchDown(x, y);
     const bool tapped = !down && mappedInput.wasScreenTapped(x, y);
-    constexpr int inset = 36;
+    constexpr int inset = 72;
     constexpr int rowGap = 16;
     const int cellHeight = std::max(44, GUI.getMenuRowHeight(renderer) + 8);
     if ((down || tapped) && x >= content.x + inset &&

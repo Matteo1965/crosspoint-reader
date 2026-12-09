@@ -179,7 +179,7 @@ void RoundedRaffTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int butt
     // Match the visible book cover edges, not the gray/white outer tile.
     const int coverSideInset = RoundedRaffMetrics::values.contentSidePadding +
         (rect.width - 2 * RoundedRaffMetrics::values.contentSidePadding - coverWidth) / 2;
-    const int menuInset = std::max(RoundedRaffMetrics::values.contentSidePadding, coverSideInset);
+    const int menuInset = std::max(72, coverSideInset);
     constexpr int horizontalPad = 14;
     constexpr int rowGap = 16;
     const int cellWidth = (rect.width - 2 * menuInset) / 2;
