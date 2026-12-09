@@ -48,9 +48,23 @@ int coverWidth = 0;
 
 void RoundedRaffTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle,
                                   const bool backButton) const {
-  // Keep the status indicators on Home as well as titled screens. The
-  // RoundedRaff cover and menu still own only the area below this band.
-  BaseTheme::drawHeader(renderer, rect, title, subtitle, backButton);
+  const bool home = !backButton && rect.height ==
+      RoundedRaffMetrics::values.homeTopPadding - RoundedRaffMetrics::values.topPadding;
+  if (!home) { BaseTheme::drawHeader(renderer, rect, title, subtitle, backButton); return; }
+  // Home-only: retain status chrome, center book title and author underneath.
+  BaseTheme::drawHeader(renderer, rect, nullptr, nullptr, false);
+  if (!title || !*title) return;
+  const int width = rect.width - 2 * RoundedRaffMetrics::values.headerSidePadding;
+  const std::string name = renderer.truncatedText(UI_14_FONT_ID, title, width, EpdFontFamily::BOLD);
+  const int nameWidth = renderer.getTextWidth(UI_14_FONT_ID, name.c_str(), EpdFontFamily::BOLD);
+  renderer.drawText(UI_14_FONT_ID, rect.x + (rect.width - nameWidth) / 2, rect.y + 43,
+                    name.c_str(), true, EpdFontFamily::BOLD);
+  if (subtitle && *subtitle) {
+    const std::string author = renderer.truncatedText(UI_12_FONT_ID, subtitle, width);
+    const int authorWidth = renderer.getTextWidth(UI_12_FONT_ID, author.c_str());
+    renderer.drawText(UI_12_FONT_ID, rect.x + (rect.width - authorWidth) / 2,
+                      rect.y + 70, author.c_str(), true);
+  }
 }
 
 void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
@@ -60,9 +74,7 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
   const int tileHeight = rect.height;
   const int tileY = rect.y;
   const bool hasContinueReading = !recentBooks.empty();
-  if (coverWidth == 0) {
-    coverWidth = RoundedRaffMetrics::values.homeCoverHeight * 0.6;
-  }
+  coverWidth = std::min(tileWidth, RoundedRaffMetrics::values.homeCoverHeight * 2 / 3);
   const int imgY = tileY + (tileHeight - RoundedRaffMetrics::values.homeCoverHeight) / 2;
   const int tileX = rect.x + RoundedRaffMetrics::values.contentSidePadding;
 
@@ -85,7 +97,7 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
         if (Storage.openFileForRead("HOME", coverBmpPath, file)) {
           Bitmap bitmap(file);
           if (bitmap.parseHeaders() == BmpReaderError::Ok) {
-            coverWidth = renderer.bitmapWidth(bitmap);
+            coverWidth = std::clamp(renderer.bitmapWidth(bitmap), 1, tileWidth);
             // Narrow covers come out taller than the slot; fill 1:1 and crop
             // vertically instead of rescaling the dither.
             drawCoverThumbFill(renderer, bitmap,
@@ -143,6 +155,31 @@ void RoundedRaffTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int butt
                                       const std::function<std::string(int index)>& buttonLabel,
                                       const std::function<UIIcon(int index)>& rowIcon) const {
   (void)rowIcon;
+  // Home-only two-column action grid: Library, Browser / Transfer, Settings.
+  if (buttonCount == 4 &&
+      rect.y == RoundedRaffMetrics::values.homeTopPadding +
+                    RoundedRaffMetrics::values.homeCoverTileHeight +
+                    RoundedRaffMetrics::values.homeMenuTopOffset) {
+    const int inset = RoundedRaffMetrics::values.contentSidePadding;
+    constexpr int gap = 12;
+    const int cellWidth = (rect.width - 2 * inset - gap) / 2;
+    const int cellHeight = std::max(44, getMenuRowHeight(renderer) + 8);
+    const int fontHeight = renderer.getLineHeight(kTitleFontId);
+    for (int i = 0; i < 4; ++i) {
+      const int x = rect.x + inset + (i % 2) * (cellWidth + gap);
+      const int y = rect.y + (i / 2) * (cellHeight + gap);
+      const bool selected = i == selectedIndex;
+      renderer.fillRoundedRect(x, y, cellWidth, cellHeight, kMenuRadius,
+                               selected ? Color::Black : Color::White);
+      const std::string label = buttonLabel(i);
+      const std::string line = renderer.truncatedText(kTitleFontId, label.c_str(),
+                                                       std::max(1, cellWidth - 16), EpdFontFamily::BOLD);
+      const int textWidth = renderer.getTextWidth(kTitleFontId, line.c_str(), EpdFontFamily::BOLD);
+      renderer.drawText(kTitleFontId, x + (cellWidth - textWidth) / 2,
+                        y + (cellHeight - fontHeight) / 2, line.c_str(), !selected, EpdFontFamily::BOLD);
+    }
+    return;
+  }
   const int sidePadding = RoundedRaffMetrics::values.contentSidePadding;
   const int rowX = rect.x + sidePadding;
   const int rowHeight = getMenuRowHeight(renderer);  // shared with HomeActivity's touch grid

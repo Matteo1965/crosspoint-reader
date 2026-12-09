@@ -42,15 +42,15 @@ constexpr ThemeMetrics values = {.batteryWidth = 15,
                                  .scrollBarRightOffset = 5,
                                  // Tall enough that the home band's centered book title clears the
                                  // battery strip above and keeps padding below.
-                                 .homeTopPadding = 80,
+                                 .homeTopPadding = 120,
                                  // Smaller cover tile so the home menu sits higher (fits 5 items
                                  // without overlap); shrunk by the homeTopPadding growth above so
                                  // the menu keeps its position.
-                                 .homeCoverHeight = 300,
-                                 .homeCoverTileHeight = 325,
+                                 .homeCoverHeight = 440,
+                                 .homeCoverTileHeight = 450,
                                  .homeRecentBooksCount = 1,
-                                 .homeContinueReadingInMenu = true,
-                                 .homeMenuTopOffset = 20,
+                                 .homeContinueReadingInMenu = false,
+                                 .homeMenuTopOffset = 12,
                                  .buttonHintsHeight = 40,
                                  .sideButtonHintsWidth = 30,
                                  .progressBarHeight = 16,
