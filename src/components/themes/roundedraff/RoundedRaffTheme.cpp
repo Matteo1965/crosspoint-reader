@@ -69,7 +69,7 @@ void RoundedRaffTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const 
 
 void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
                                            const int selectorIndex, bool& coverRendered, bool& coverBufferStored,
-                                           bool& bufferRestored, std::function<bool()> storeCoverBuffer, int) const {
+                                           bool& bufferRestored, std::function<bool()> storeCoverBuffer, int progressPercent) const {
   const int tileWidth = rect.width - 2 * RoundedRaffMetrics::values.contentSidePadding;
   const int tileHeight = rect.height;
   const int tileY = rect.y;
@@ -140,6 +140,21 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
     renderer.fillRoundedRect(tileX, imgY + RoundedRaffMetrics::values.homeCoverHeight, tileWidth,
                              tileHeight - (imgY - tileY + RoundedRaffMetrics::values.homeCoverHeight), kRowRadius,
                              false, false, true, true, Color::LightGray);
+
+    // Book progress sits below the cover, separate from the cached cover image.
+    // Unknown progress stays an empty track; it never triggers EPUB pagination.
+    const int progressInset = 28;
+    const int progressX = tileX + progressInset;
+    const int progressWidth = tileWidth - 2 * progressInset;
+    const int progressY = imgY + RoundedRaffMetrics::values.homeCoverHeight + 12;
+    if (progressWidth > 0 && progressY + 8 < tileY + tileHeight) {
+      renderer.fillRect(progressX, progressY, progressWidth, 6, false);
+      renderer.drawRect(progressX, progressY, progressWidth, 6);
+      if (progressPercent >= 0) {
+        renderer.fillRect(progressX + 1, progressY + 1,
+                          (progressWidth - 2) * std::clamp(progressPercent, 0, 100) / 100, 4, true);
+      }
+    }
   } else {
     renderer.fillRoundedRect(tileX, tileY, tileWidth, tileHeight, kRowRadius, Color::LightGray);
     renderer.drawCenteredText(kTitleFontId, rect.y + rect.height / 2 - renderer.getLineHeight(kTitleFontId) / 2,
@@ -155,28 +170,38 @@ void RoundedRaffTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int butt
                                       const std::function<std::string(int index)>& buttonLabel,
                                       const std::function<UIIcon(int index)>& rowIcon) const {
   (void)rowIcon;
-  // Home-only two-column action grid: Library, Browser / Transfer, Settings.
+  // RoundedRaff Home: 2 x 2 grid. X4-style text edge alignment,
+  // with only the selected entry shown as a black rounded pill.
   if (buttonCount == 4 &&
       rect.y == RoundedRaffMetrics::values.homeTopPadding +
                     RoundedRaffMetrics::values.homeCoverTileHeight +
                     RoundedRaffMetrics::values.homeMenuTopOffset) {
-    const int inset = RoundedRaffMetrics::values.contentSidePadding;
-    constexpr int gap = 12;
-    const int cellWidth = (rect.width - 2 * inset - gap) / 2;
-    const int cellHeight = std::max(44, getMenuRowHeight(renderer) + 8);
+    constexpr int menuInset = 36;
+    constexpr int horizontalPad = 14;
+    constexpr int rowGap = 16;
+    const int cellWidth = (rect.width - 2 * menuInset) / 2;
+    const int rowHeight = std::max(44, getMenuRowHeight(renderer) + 8);
     const int fontHeight = renderer.getLineHeight(kTitleFontId);
     for (int i = 0; i < 4; ++i) {
-      const int x = rect.x + inset + (i % 2) * (cellWidth + gap);
-      const int y = rect.y + (i / 2) * (cellHeight + gap);
-      const bool selected = i == selectedIndex;
-      renderer.fillRoundedRect(x, y, cellWidth, cellHeight, kMenuRadius,
-                               selected ? Color::Black : Color::White);
       const std::string label = buttonLabel(i);
-      const std::string line = renderer.truncatedText(kTitleFontId, label.c_str(),
-                                                       std::max(1, cellWidth - 16), EpdFontFamily::BOLD);
+      const std::string line = renderer.truncatedText(
+          kTitleFontId, label.c_str(), std::max(1, cellWidth - 2 * horizontalPad),
+          EpdFontFamily::BOLD);
       const int textWidth = renderer.getTextWidth(kTitleFontId, line.c_str(), EpdFontFamily::BOLD);
-      renderer.drawText(kTitleFontId, x + (cellWidth - textWidth) / 2,
-                        y + (cellHeight - fontHeight) / 2, line.c_str(), !selected, EpdFontFamily::BOLD);
+      const bool right = (i % 2) == 1;
+      const int textX = right
+          ? rect.x + rect.width - menuInset - textWidth
+          : rect.x + menuInset;
+      const int y = rect.y + (i / 2) * (rowHeight + rowGap);
+      const int textY = y + (rowHeight - fontHeight) / 2;
+      const bool selected = i == selectedIndex;
+      if (selected) {
+        renderer.fillRoundedRect(textX - horizontalPad, textY - 5,
+                                 textWidth + 2 * horizontalPad, fontHeight + 10,
+                                 kMenuRadius, Color::Black);
+      }
+      renderer.drawText(kTitleFontId, textX, textY, line.c_str(), !selected,
+                        EpdFontFamily::BOLD);
     }
     return;
   }

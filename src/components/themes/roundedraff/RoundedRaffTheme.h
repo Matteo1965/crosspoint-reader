@@ -46,11 +46,11 @@ constexpr ThemeMetrics values = {.batteryWidth = 15,
                                  // Smaller cover tile so the home menu sits higher (fits 5 items
                                  // without overlap); shrunk by the homeTopPadding growth above so
                                  // the menu keeps its position.
-                                 .homeCoverHeight = 440,
-                                 .homeCoverTileHeight = 450,
+                                 .homeCoverHeight = 490,
+                                 .homeCoverTileHeight = 515,
                                  .homeRecentBooksCount = 1,
                                  .homeContinueReadingInMenu = false,
-                                 .homeMenuTopOffset = 12,
+                                 .homeMenuTopOffset = 22,
                                  .buttonHintsHeight = 40,
                                  .sideButtonHintsWidth = 30,
                                  .progressBarHeight = 16,

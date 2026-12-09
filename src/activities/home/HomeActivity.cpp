@@ -289,7 +289,8 @@ void HomeActivity::onEnter() {
                                                             : CoverGridHomeUi::SlotTab::NONE,
                        hasContinueReading);
   } else if (hasContinueReading &&
-             (SETTINGS.uiTheme == CrossPointSettings::LYRA || SETTINGS.uiTheme == CrossPointSettings::COVER_GRID)) {
+             (SETTINGS.uiTheme == CrossPointSettings::LYRA || SETTINGS.uiTheme == CrossPointSettings::COVER_GRID ||
+               SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF)) {
     continueReadingProgress = loadBookProgress(recentBooks.front().path);
   }
 
@@ -505,15 +506,14 @@ void HomeActivity::loop() {
     int x = -1, y = -1;
     const bool down = mappedInput.wasScreenTouchDown(x, y);
     const bool tapped = !down && mappedInput.wasScreenTapped(x, y);
-    const int gap = 12;
-    const int inset = metrics.contentSidePadding;
-    const int cellWidth = (content.width - 2 * inset - gap) / 2;
+    constexpr int inset = 36;
+    constexpr int rowGap = 16;
     const int cellHeight = std::max(44, GUI.getMenuRowHeight(renderer) + 8);
     if ((down || tapped) && x >= content.x + inset &&
         x < content.x + content.width - inset &&
-        y >= menuTop && y < menuTop + 2 * cellHeight + gap) {
-      const int col = x < content.x + inset + cellWidth ? 0 : 1;
-      const int row = y < menuTop + cellHeight ? 0 : 1;
+        y >= menuTop && y < menuTop + 2 * cellHeight + rowGap) {
+      const int col = x < content.x + content.width / 2 ? 0 : 1;
+      const int row = y < menuTop + cellHeight + rowGap / 2 ? 0 : 1;
       const int target = static_cast<int>(recentBooks.size()) + 2 * row + col;
       if (target >= 0 && target < menuCount) {
         if (selectorIndex != target) { selectorIndex = target; requestUpdate(); }
@@ -669,7 +669,9 @@ void HomeActivity::render(RenderLock&&) {
 
   const auto labels = mappedInput.mapLabels(recentBooks.empty() ? "" : tr(STR_RESUME), tr(STR_SELECT), tr(STR_DIR_UP),
                                             tr(STR_DIR_DOWN));
-  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+  if (!roundedRaffHome) {
+    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+  }
 
   renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
 
