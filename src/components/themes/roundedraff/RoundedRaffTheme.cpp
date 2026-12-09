@@ -135,9 +135,9 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
     renderer.fillRoundedRect(tileX, tileY, tileWidth, imgY - tileY, kRowRadius, true, true, false, false,
                              Color::White);
     renderer.fillRect(tileX, imgY, (tileWidth - coverWidth) / 2, RoundedRaffMetrics::values.homeCoverHeight,
-                            Color::White);
+                            false);
     renderer.fillRect(tileX + (tileWidth + coverWidth) / 2, imgY, (tileWidth - coverWidth) / 2,
-                            RoundedRaffMetrics::values.homeCoverHeight, Color::White);
+                            RoundedRaffMetrics::values.homeCoverHeight, false);
     renderer.fillRoundedRect(tileX, imgY + RoundedRaffMetrics::values.homeCoverHeight, tileWidth,
                              tileHeight - (imgY - tileY + RoundedRaffMetrics::values.homeCoverHeight), kRowRadius,
                              false, false, true, true, Color::White);
@@ -180,17 +180,20 @@ void RoundedRaffTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int butt
     const int coverSideInset = RoundedRaffMetrics::values.contentSidePadding +
         (rect.width - 2 * RoundedRaffMetrics::values.contentSidePadding - coverWidth) / 2;
     const int menuInset = std::max(72, coverSideInset);
-    constexpr int horizontalPad = 14;
     constexpr int rowGap = 16;
-    const int cellWidth = (rect.width - 2 * menuInset) / 2;
+    // The full half-width is available to each edge-aligned menu label.
+    // Avoid truncating 'Beállítások' merely because the pill-button padding
+    // from the previous layout was still being subtracted.
+    const int maxLabelWidth = std::max(1, rect.width / 2 - menuInset - 4);
     const int rowHeight = std::max(44, getMenuRowHeight(renderer) + 8);
-    const int fontHeight = renderer.getLineHeight(kTitleFontId);
     for (int i = 0; i < 4; ++i) {
       const std::string label = buttonLabel(i);
-      const std::string line = renderer.truncatedText(
-          kTitleFontId, label.c_str(), std::max(1, cellWidth - 2 * horizontalPad),
-          EpdFontFamily::BOLD);
-      const int textWidth = renderer.getTextWidth(kTitleFontId, line.c_str(), EpdFontFamily::BOLD);
+      const int labelFont = renderer.getTextWidth(kTitleFontId, label.c_str(), EpdFontFamily::BOLD)
+                               <= maxLabelWidth ? kTitleFontId : UI_10_FONT_ID;
+      const std::string line =
+          renderer.truncatedText(labelFont, label.c_str(), maxLabelWidth, EpdFontFamily::BOLD);
+      const int textWidth = renderer.getTextWidth(labelFont, line.c_str(), EpdFontFamily::BOLD);
+      const int fontHeight = renderer.getLineHeight(labelFont);
       const bool right = (i % 2) == 1;
       const int textX = right
           ? rect.x + rect.width - menuInset - textWidth
@@ -198,7 +201,7 @@ void RoundedRaffTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int butt
       // Raise only the lower menu row by 20px; the upper row stays put.
       const int y = rect.y + (i / 2) * (rowHeight + rowGap - 20);
       const int textY = y + (rowHeight - fontHeight) / 2;
-      renderer.drawText(kTitleFontId, textX, textY, line.c_str(), true,
+      renderer.drawText(labelFont, textX, textY, line.c_str(), true,
                         EpdFontFamily::BOLD);
     }
     return;
