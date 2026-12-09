@@ -195,7 +195,8 @@ void RoundedRaffTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int butt
       const int textX = right
           ? rect.x + rect.width - menuInset - textWidth
           : rect.x + menuInset;
-      const int y = rect.y + (i / 2) * (rowHeight + rowGap);
+      // Raise only the lower menu row by 20px; the upper row stays put.
+      const int y = rect.y + (i / 2) * (rowHeight + rowGap - 20);
       const int textY = y + (rowHeight - fontHeight) / 2;
       renderer.drawText(kTitleFontId, textX, textY, line.c_str(), true,
                         EpdFontFamily::BOLD);

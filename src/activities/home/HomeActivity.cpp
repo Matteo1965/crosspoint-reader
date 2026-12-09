@@ -508,12 +508,16 @@ void HomeActivity::loop() {
     const bool tapped = !down && mappedInput.wasScreenTapped(x, y);
     constexpr int inset = 72;
     constexpr int rowGap = 16;
+    constexpr int lowerRowLift = 20;
     const int cellHeight = std::max(44, GUI.getMenuRowHeight(renderer) + 8);
+    const int lowerRowTop = menuTop + cellHeight + rowGap - lowerRowLift;
     if ((down || tapped) && x >= content.x + inset &&
         x < content.x + content.width - inset &&
-        y >= menuTop && y < menuTop + 2 * cellHeight + rowGap) {
+        y >= menuTop && y < lowerRowTop + cellHeight) {
       const int col = x < content.x + content.width / 2 ? 0 : 1;
-      const int row = y < menuTop + cellHeight + rowGap / 2 ? 0 : 1;
+      // Split overlapping row hitboxes halfway between their origins.
+      const int row = y < menuTop + (cellHeight + rowGap - lowerRowLift) / 2 +
+                                      cellHeight / 2 ? 0 : 1;
       const int target = static_cast<int>(recentBooks.size()) + 2 * row + col;
       if (target >= 0 && target < menuCount) {
         if (selectorIndex != target) { selectorIndex = target; requestUpdate(); }
