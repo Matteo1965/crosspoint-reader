@@ -24,6 +24,14 @@ constexpr int kSelectableRowGap = 6;
 constexpr int kTitleFontId = UI_12_FONT_ID;  // Requested main title size: 12px
 constexpr int kGuideFontId = SMALL_FONT_ID;  // Closest available to requested 6px
 
+// Keep the progress track aligned with the actual outer edges of the
+// upper-row "Könyvtár" and "Böngésző" labels.
+int roundedRaffHomeMenuInset(int contentWidth, int actualCoverWidth) {
+  const int padding = RoundedRaffMetrics::values.contentSidePadding;
+  const int coverInset = padding + (contentWidth - 2 * padding - actualCoverWidth) / 2;
+  return std::max(72, coverInset);
+}
+
 void drawScrollBar(const GfxRenderer& renderer, Rect rect, int itemCount, int pageStartIndex, int pageItems) {
   if (itemCount <= 0 || pageItems <= 0 || itemCount <= pageItems) {
     return;
@@ -57,13 +65,13 @@ void RoundedRaffTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const 
   const int width = rect.width - 2 * RoundedRaffMetrics::values.headerSidePadding;
   const std::string name = renderer.truncatedText(UI_12_FONT_ID, title, width, EpdFontFamily::BOLD);
   const int nameWidth = renderer.getTextWidth(UI_12_FONT_ID, name.c_str(), EpdFontFamily::BOLD);
-  renderer.drawText(UI_12_FONT_ID, rect.x + (rect.width - nameWidth) / 2, rect.y + 43,
+  renderer.drawText(UI_12_FONT_ID, rect.x + (rect.width - nameWidth) / 2, rect.y + 27,
                     name.c_str(), true, EpdFontFamily::BOLD);
   if (subtitle && *subtitle) {
     const std::string author = renderer.truncatedText(UI_12_FONT_ID, subtitle, width);
     const int authorWidth = renderer.getTextWidth(UI_12_FONT_ID, author.c_str());
     renderer.drawText(UI_12_FONT_ID, rect.x + (rect.width - authorWidth) / 2,
-                      rect.y + 70, author.c_str(), true);
+                      rect.y + 66, author.c_str(), true);
   }
 }
 
@@ -144,9 +152,10 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
 
     // Book progress sits below the cover, separate from the cached cover image.
     // Unknown progress stays an empty track; it never triggers EPUB pagination.
-    const int progressX = tileX + (tileWidth - coverWidth) / 2;
-    const int progressWidth = coverWidth;
-    const int progressY = imgY + RoundedRaffMetrics::values.homeCoverHeight + 12;
+    const int progressInset = roundedRaffHomeMenuInset(rect.width, coverWidth);
+    const int progressX = rect.x + progressInset;
+    const int progressWidth = rect.width - 2 * progressInset;
+    const int progressY = imgY + RoundedRaffMetrics::values.homeCoverHeight + 20;
     if (progressWidth > 0 && progressY + 8 < tileY + tileHeight) {
       renderer.fillRect(progressX, progressY, progressWidth, 6, false);
       renderer.drawRect(progressX, progressY, progressWidth, 6);
@@ -177,9 +186,7 @@ void RoundedRaffTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int butt
                     RoundedRaffMetrics::values.homeCoverTileHeight +
                     RoundedRaffMetrics::values.homeMenuTopOffset) {
     // Match the visible book cover edges, not the gray/white outer tile.
-    const int coverSideInset = RoundedRaffMetrics::values.contentSidePadding +
-        (rect.width - 2 * RoundedRaffMetrics::values.contentSidePadding - coverWidth) / 2;
-    const int menuInset = std::max(72, coverSideInset);
+    const int menuInset = roundedRaffHomeMenuInset(rect.width, coverWidth);
     constexpr int rowGap = 16;
     // The full half-width is available to each edge-aligned menu label.
     // Avoid truncating 'Beállítások' merely because the pill-button padding
