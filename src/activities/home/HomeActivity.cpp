@@ -29,6 +29,8 @@
 #include "util/BookProgress.h"
 
 int HomeActivity::getMenuItemCount() const {
+  if (SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF && !coverGridUi)
+    return 4 + std::min<size_t>(recentBooks.size(), 1);
   int count = 4;  // File Browser, Library, File transfer, Settings
   if (!recentBooks.empty()) {
     count += recentBooks.size();
@@ -292,7 +294,19 @@ void HomeActivity::onEnter() {
   }
 
   const auto base = static_cast<int>(recentBooks.size());
-  selectorIndex = initialMenuItem == HomeMenuItem::NONE ? 0 : base + menuItemToIndex(initialMenuItem, slotItem());
+  if (SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF && !coverGridUi) {
+    int selected = 0;
+    switch (initialMenuItem) {
+      case HomeMenuItem::LIBRARY: selected = 1; break;
+      case HomeMenuItem::FILE_BROWSER: selected = 2; break;
+      case HomeMenuItem::FILE_TRANSFER: selected = 3; break;
+      case HomeMenuItem::SETTINGS_MENU: selected = 4; break;
+      default: break;
+    }
+    selectorIndex = recentBooks.empty() ? std::max(0, selected - 1) : selected;
+  } else {
+    selectorIndex = initialMenuItem == HomeMenuItem::NONE ? 0 : base + menuItemToIndex(initialMenuItem, slotItem());
+  }
 
   // Trigger first update
   requestUpdate();
@@ -354,7 +368,14 @@ void HomeActivity::loop() {
       return;
     }
     const int menuIndex = selectorIndex - static_cast<int>(recentBooks.size());
-    switch (indexToMenuItem(menuIndex, slotItem())) {
+    const bool roundedRaffHome = SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF && !coverGridUi;
+    const HomeMenuItem destination = roundedRaffHome ?
+        (menuIndex == 0 ? HomeMenuItem::LIBRARY :
+         menuIndex == 1 ? HomeMenuItem::FILE_BROWSER :
+         menuIndex == 2 ? HomeMenuItem::FILE_TRANSFER :
+         menuIndex == 3 ? HomeMenuItem::SETTINGS_MENU : HomeMenuItem::NONE)
+        : indexToMenuItem(menuIndex, slotItem());
+    switch (destination) {
       case HomeMenuItem::FILE_BROWSER:
         onFileBrowserOpen();
         break;
@@ -480,6 +501,29 @@ void HomeActivity::loop() {
   }
 
   const int menuTop = metrics.homeTopPadding + metrics.homeCoverTileHeight + metrics.homeMenuTopOffset;
+  if (SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF) {
+    int x = -1, y = -1;
+    const bool down = mappedInput.wasScreenTouchDown(x, y);
+    const bool tapped = !down && mappedInput.wasScreenTapped(x, y);
+    const int gap = 12;
+    const int inset = metrics.contentSidePadding;
+    const int cellWidth = (content.width - 2 * inset - gap) / 2;
+    const int cellHeight = std::max(44, GUI.getMenuRowHeight(renderer) + 8);
+    if ((down || tapped) && x >= content.x + inset &&
+        x < content.x + content.width - inset &&
+        y >= menuTop && y < menuTop + 2 * cellHeight + gap) {
+      const int col = x < content.x + inset + cellWidth ? 0 : 1;
+      const int row = y < menuTop + cellHeight ? 0 : 1;
+      const int target = static_cast<int>(recentBooks.size()) + 2 * row + col;
+      if (target >= 0 && target < menuCount) {
+        if (selectorIndex != target) { selectorIndex = target; requestUpdate(); }
+        if (tapped) { haptic_feedback::touchAction(); activateSelection(); }
+      }
+      return;
+    }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) activateSelection();
+    return;
+  }
   const int renderedMenuCount =
       menuCount - (metrics.homeContinueReadingInMenu ? 0 : static_cast<int>(recentBooks.size()));
   int menuRow = -1;
@@ -575,8 +619,11 @@ void HomeActivity::render(RenderLock&&) {
   // centered title, e.g. RoundedRaff's book title) sinks into the tile.
   // Home is the stack root: no back button in its header.
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.homeTopPadding - metrics.topPadding},
-                 metrics.homeContinueReadingInMenu && !recentBooks.empty() ? recentBooks[0].title.c_str() : nullptr,
-                 nullptr, false);
+                 !recentBooks.empty() &&
+                     (metrics.homeContinueReadingInMenu || SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF)
+                     ? recentBooks[0].title.c_str() : nullptr,
+                 !recentBooks.empty() && SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF
+                     ? recentBooks[0].author.c_str() : nullptr, false);
 
   // Record the tile rect so storeCoverBuffer (called from the theme) knows
   // which sub-region of the framebuffer to snapshot. ~16 KB in Portrait
@@ -590,18 +637,21 @@ void HomeActivity::render(RenderLock&&) {
                           recentBooks, selectorIndex, coverRendered, coverBufferStored, bufferRestored,
                           std::bind(&HomeActivity::storeCoverBuffer, this), continueReadingProgress);
 
-  // Build menu items dynamically
-  std::vector<const char*> menuItems = {tr(STR_BROWSE_FILES), tr(STR_LIBRARY), tr(STR_FILE_TRANSFER),
-                                        tr(STR_SETTINGS_TITLE)};
-  std::vector<UIIcon> menuIcons = {Folder, Library, Transfer, Settings};
-
-  if (slotItem() != HomeMenuItem::NONE) {
+  // RoundedRaff retains the four primary X4 home actions only.
+  const bool roundedRaffHome = SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF;
+  std::vector<const char*> menuItems = roundedRaffHome ?
+      std::vector<const char*>{tr(STR_LIBRARY), tr(STR_BROWSE_FILES),
+                               tr(STR_FILE_TRANSFER), tr(STR_SETTINGS_TITLE)} :
+      std::vector<const char*>{tr(STR_BROWSE_FILES), tr(STR_LIBRARY),
+                               tr(STR_FILE_TRANSFER), tr(STR_SETTINGS_TITLE)};
+  std::vector<UIIcon> menuIcons = roundedRaffHome ?
+      std::vector<UIIcon>{Library, Folder, Transfer, Settings} :
+      std::vector<UIIcon>{Folder, Library, Transfer, Settings};
+  if (!roundedRaffHome && slotItem() != HomeMenuItem::NONE) {
     menuItems.insert(menuItems.begin() + 2, hasPlugins ? tr(STR_PLUGINS) : tr(STR_OPDS_BROWSER));
     menuIcons.insert(menuIcons.begin() + 2, hasPlugins ? Plugins : Book);
   }
-
-  if (metrics.homeContinueReadingInMenu && !recentBooks.empty()) {
-    // Insert Continue Reading at the top if enabled in theme
+  if (!roundedRaffHome && metrics.homeContinueReadingInMenu && !recentBooks.empty()) {
     menuItems.insert(menuItems.begin(), tr(STR_CONTINUE_READING));
     menuIcons.insert(menuIcons.begin(), Book);
   }
@@ -612,7 +662,8 @@ void HomeActivity::render(RenderLock&&) {
            pageHeight - (metrics.headerHeight + metrics.homeTopPadding + metrics.verticalSpacing +
                          metrics.homeMenuTopOffset + metrics.buttonHintsHeight)},
       static_cast<int>(menuItems.size()),
-      metrics.homeContinueReadingInMenu ? selectorIndex : selectorIndex - recentBooks.size(),
+      roundedRaffHome ? selectorIndex - static_cast<int>(recentBooks.size()) :
+          (metrics.homeContinueReadingInMenu ? selectorIndex : selectorIndex - static_cast<int>(recentBooks.size())),
       [&menuItems](int index) { return std::string(menuItems[index]); },
       [&menuIcons](int index) { return menuIcons[index]; });
 
