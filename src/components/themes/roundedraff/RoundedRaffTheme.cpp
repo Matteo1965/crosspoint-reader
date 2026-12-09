@@ -170,8 +170,8 @@ void RoundedRaffTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int butt
                                       const std::function<std::string(int index)>& buttonLabel,
                                       const std::function<UIIcon(int index)>& rowIcon) const {
   (void)rowIcon;
-  // RoundedRaff Home: 2 x 2 grid. X4-style text edge alignment,
-  // with only the selected entry shown as a black rounded pill.
+  // RoundedRaff Home: 2 x 2 grid with edge-aligned black labels.
+  // Selection is navigable but has no visual highlight.
   if (buttonCount == 4 &&
       rect.y == RoundedRaffMetrics::values.homeTopPadding +
                     RoundedRaffMetrics::values.homeCoverTileHeight +
@@ -194,13 +194,7 @@ void RoundedRaffTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int butt
           : rect.x + menuInset;
       const int y = rect.y + (i / 2) * (rowHeight + rowGap);
       const int textY = y + (rowHeight - fontHeight) / 2;
-      const bool selected = i == selectedIndex;
-      if (selected) {
-        renderer.fillRoundedRect(textX - horizontalPad, textY - 5,
-                                 textWidth + 2 * horizontalPad, fontHeight + 10,
-                                 kMenuRadius, Color::Black);
-      }
-      renderer.drawText(kTitleFontId, textX, textY, line.c_str(), !selected,
+      renderer.drawText(kTitleFontId, textX, textY, line.c_str(), true,
                         EpdFontFamily::BOLD);
     }
     return;
