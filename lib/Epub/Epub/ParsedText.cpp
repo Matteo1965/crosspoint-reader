@@ -1692,8 +1692,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     for (size_t i = 0; i < lineWordCount; ++i) {
       const size_t logical = lastBreakAt + i;
       if (wordFocusBoundary[logical] != 0 ||
-          getWordStyleAt(logical) != EpdFontFamily::REGULAR ||
-          (wordStyles[logical] & TextBlock::DISCRETIONARY_HYPHEN_FLAG)) continue;
+          getWordStyleAt(logical) != EpdFontFamily::REGULAR) continue;
       const auto& w = lineWords[i];
       std::vector<uint32_t> cps;
       std::vector<size_t> offsets;
@@ -1705,17 +1704,15 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
       }
       // Candidate pairs must be Latin letters. Unmeasured pairs (e.g. at
       // uppercase initials) get the weakest measured Bitter 16 pt score,
-      // instead of being excluded. Keep AA/ABA and ligature protections.
+      // instead of being excluded. Hyphen-adjacent pairs are eligible in this experiment.
       if (cps.size() < 2) continue;
       for (size_t j = 1; j < cps.size(); ++j) {
         const auto a = cps[j-1], b = cps[j];
-        if (!OpticalLineCorrection::isLatinLetter(a) ||
-            !OpticalLineCorrection::isLatinLetter(b) ||
+        if (!(OpticalLineCorrection::isLatinLetter(a) || a == '-' || a == 0x2010u || a == 0x2011u) ||
+            !(OpticalLineCorrection::isLatinLetter(b) || b == '-' || b == 0x2010u || b == 0x2011u) ||
             a == 0x00D7u || b == 0x00D7u ||
             a == 0x00F7u || b == 0x00F7u) continue;
-        if (a == b || (j >= 2 && cps[j-2] == b) || (j+1 < cps.size() && cps[j+1] == a)) continue;
-        // A selected offset must survive the native renderer's f-ligatures.
-        if (a == 'f' && (b == 'f' || b == 'i' || b == 'l' || b == 'j' || b == 't')) continue;
+        // HU-METALIO-PLUS-054 experiment: allow AA/ABA and ligature pairs.
         const auto measured = BitterSpacingScores::scoreForPair(a,b,16);
         const uint8_t score = measured ? measured : BitterSpacingScores::MIN_SCORE_16;
         candidates.push_back({i,offsets[j],score});
