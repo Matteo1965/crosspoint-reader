@@ -226,7 +226,17 @@ MappedInputManager::Button MappedInputManager::mapScreenDirection(const Button b
   return directions[orientation][direction];
 }
 
-bool MappedInputManager::mapButton(const Button button, bool (HalGPIO::*fn)(uint8_t) const) const {
+bool MappedInputManager::isBottomOnlyPageEdge(Button button, bool press) const {
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  if (BoardConfig::isMetalioEInk4Plus()) {
+    auto fn = press ? &HalGPIO::wasPressed : &HalGPIO::wasReleased;
+    return mapButton(button, fn, 2) && !mapButton(button, fn, 1);
+  }
+#endif
+  return false;
+}
+
+bool MappedInputManager::mapButton(const Button button, bool (HalGPIO::*fn)(uint8_t) const, int source) const {
   const auto sideLayout = SETTINGS.sideButtonLayout;
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
   if (BoardConfig::isMetalioEInk4Plus() && (button == Button::PageBack || button == Button::PageForward)) {
@@ -248,10 +258,10 @@ bool MappedInputManager::mapButton(const Button button, bool (HalGPIO::*fn)(uint
         default: return false;
       }
     };
-    return matches(sideLayout, sample(sidePageState, sidePagePressed, sidePageReleased),
-                   areSidePageButtonsSwapped()) ||
-           matches(SETTINGS.bottomButtonLayout,
-                   sample(bottomPageState, bottomPagePressed, bottomPageReleased), false);
+    return (source != 2 && matches(sideLayout, sample(sidePageState, sidePagePressed, sidePageReleased),
+                   areSidePageButtonsSwapped())) ||
+           (source != 1 && matches(SETTINGS.bottomButtonLayout,
+                   sample(bottomPageState, bottomPagePressed, bottomPageReleased), false));
   }
 #endif
 

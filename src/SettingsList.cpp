@@ -68,6 +68,12 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                            StrId::STR_CAT_DISPLAY));
 
   // --- Reader ---
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  emit(SettingInfo::Enum(StrId::STR_PAGE_TAP_FILTER, &CrossPointSettings::pageTapFilter,
+      {StrId::STR_STATE_OFF, StrId::STR_TAP_MS_100, StrId::STR_TAP_MS_150, StrId::STR_TAP_MS_200,
+       StrId::STR_TAP_MS_250, StrId::STR_TAP_MS_300, StrId::STR_TAP_MS_350, StrId::STR_TAP_MS_400},
+      "pageTapFilter", StrId::STR_CAT_READER));
+#endif
   // Built-in font-family entry. Replaced per-call with a registry-aware
   // version when SD fonts are installed.
   emit(SettingInfo::Enum(StrId::STR_FONT_FAMILY, &CrossPointSettings::fontFamily, {StrId::STR_NOTO_SANS}, "fontFamily",

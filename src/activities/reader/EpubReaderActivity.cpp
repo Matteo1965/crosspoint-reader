@@ -1147,6 +1147,23 @@ void EpubReaderActivity::loop() {
   auto [prevTriggered, nextTriggered, fromTilt] = ReaderUtils::detectPageTurn(mappedInput);
   prevTriggered = prevTriggered || touch.prev;
   nextTriggered = nextTriggered || touch.next;
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  if (BoardConfig::isMetalioEInk4Plus() && SETTINGS.pageTapFilter != 0 && (prevTriggered || nextTriggered)) {
+    const bool screenTap = (touch.prev || touch.next) && mappedInput.wasSwipe() == MappedInputManager::SwipeDir::None;
+    const bool press = SETTINGS.longPressButtonBehavior == SETTINGS.OFF;
+    const bool bottomPrev = mappedInput.isBottomOnlyPageEdge(MappedInputManager::Button::PageBack, press);
+    const bool bottomNext = mappedInput.isBottomOnlyPageEdge(MappedInputManager::Button::PageForward, press);
+    const bool capacitive = screenTap || bottomPrev || bottomNext;
+    const auto held = screenTap ? touch.heldMs : mappedInput.getHeldTime();
+    if (capacitive && !fromTilt && (press || held < ReaderUtils::SKIP_HOLD_MS)) {
+      const auto now = millis();
+      const unsigned long gap = 50UL * (SETTINGS.pageTapFilter + 1);
+      if (hasCapacitiveTurn && now - lastCapacitiveTurn < gap) return;
+      lastCapacitiveTurn = now;
+      hasCapacitiveTurn = true;
+    }
+  }
+#endif
   if (!prevTriggered && !nextTriggered) {
     // Nothing to act on in this frame: build more of the chapter or prewarm ahead.
     if (!backgroundBuildTick()) {
