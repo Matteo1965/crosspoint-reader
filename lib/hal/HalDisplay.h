@@ -169,8 +169,8 @@ class HalDisplay {
   // nibble, getDisplayWidth() / 2 bytes per panel row. fast drives only the
   // pixels that change.
   bool supportsGray16Image() const { return einkDisplay.supportsGray16Image(); }
-  bool displayGray16Image(const uint8_t* levels, bool fast) {
-    return einkDisplay.displayGray16Image(levels, true, fast);
+  bool displayGray16Image(const uint8_t* levels, bool fast, bool turnOff = false) {
+    return einkDisplay.displayGray16Image(levels, BoardConfig::isMetalioEInk4Plus() ? turnOff : true, fast);
   }
 #endif
 #if CROSSPOINT_GRAY_UI

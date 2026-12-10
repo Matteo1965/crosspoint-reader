@@ -393,7 +393,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // The fading fix compensates the X4/X3 grayscale waveforms; other boards never get it.
   static bool fadingFixSupported() {
     const auto board = BoardConfig::ACTIVE.board;
-    return board == BoardConfig::Board::XteinkX4 || board == BoardConfig::Board::XteinkX3 ||
+    return BoardConfig::isMetalioEInk4Plus() || board == BoardConfig::Board::XteinkX4 || board == BoardConfig::Board::XteinkX3 ||
            board == BoardConfig::Board::XteinkX3Uc8279;
   }
   // Power button return from footnotes (1 = enabled, 0 = disabled)

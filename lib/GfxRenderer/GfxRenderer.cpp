@@ -947,7 +947,7 @@ bool GfxRenderer::displayGrayFrame(const HalDisplay::RefreshMode refreshMode) co
     }
   }
   // FAST drives the pixels that changed; the cleanup modes drive every pixel.
-  return display.displayGray16Image(grayImage_, refreshMode == HalDisplay::FAST_REFRESH);
+  return display.displayGray16Image(grayImage_, refreshMode == HalDisplay::FAST_REFRESH, fadingFix);
 }
 
 bool GfxRenderer::displayGray16Bitmap(const Bitmap& bitmap, int x, int y, int maxWidth, int maxHeight,
@@ -1035,7 +1035,7 @@ bool GfxRenderer::displayGray16Bitmap(const Bitmap& bitmap, int x, int y, int ma
 
   // With the panel's own table for this one frame, then back to the UI's.
   if (grayLevelsApplied_) display.setGray16Levels(nullptr);
-  const bool shown = display.displayGray16Image(grayImage_, false);
+  const bool shown = display.displayGray16Image(grayImage_, false, fadingFix);
   if (grayLevelsApplied_) display.setGray16Levels(kGrayUiLevels);
   return shown;
 }
