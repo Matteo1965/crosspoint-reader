@@ -1300,6 +1300,14 @@ void GfxRenderer::drawVisualText(const int fontId, const int resolvedFontId, con
     } else {
       renderCharImpl<TextRotation::None>(*this, renderMode, font, cp, lastBaseX + dx, yPos + dy, black, style);
     }
+    // Ligatures can consume several source characters. Preserve their allocated
+    // spacing after the glyph, rather than silently losing those pixels.
+    if (spacingMask) {
+      const size_t endOffset = textCursor - renderedText;
+      for (size_t offset = glyphOffset + 1; offset < endOffset; ++offset) {
+        if (spacingMask[offset]) ++lastBaseX;
+      }
+    }
     prevCp = cp;
   }
 }

@@ -1958,6 +1958,10 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
               effectiveAlignment == CssTextAlign::Justify && !isLastLine) {
             advance += justifyExtra;
           }
+          // Continued tokens must consume their tracking budget too.
+          if (!spacingMasks.empty()) {
+            advance += std::count(spacingMasks[wordIdx].begin(), spacingMasks[wordIdx].end(), char(1));
+          }
           xpos += advance;
         } else {
           int gap = 0;
