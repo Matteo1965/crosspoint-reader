@@ -53,9 +53,10 @@ TextBlock::TextBlock(const std::vector<std::string>& words, const std::vector<in
                      const std::vector<uint16_t>& focusSplitX, const BlockStyle& blockStyle,
                      std::vector<std::string> rubyTexts, std::vector<LinkSpan> linkSpans,
                      const std::vector<SourceRange>& ranges, const uint16_t paragraphStartWord,
-                     const uint8_t letterSpacingConfig)
+                     const uint8_t letterSpacingConfig, const uint8_t protectedMarkerWords)
     : blockStyle(blockStyle),
       paragraphStartWord(paragraphStartWord),
+      protectedMarkerWords(protectedMarkerWords),
       letterSpacingConfig(letterSpacingConfig),
       rubyTexts(std::move(rubyTexts)),
       linkSpans(std::move(linkSpans)) {
@@ -380,6 +381,7 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
   const int rubyShift = getRubyShift(ascender);
 
   for (uint16_t i = 0; i < numWords; i++) {
+    const int8_t wordTracking = i < protectedMarkerWords ? 0 : tracking;
     const char* word = wordText(i);
     const int wordX = xposArr[i] + x;
     const EpdFontFamily::Style currentStyle = wordStyle(i);
@@ -436,19 +438,19 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
           const int target = std::max(1, (static_cast<int>(selected->width) * 72 + 50) / 100);
           const int difference = static_cast<int>(selected->width) - target;
           if (!naturallyShort && difference >= 2) {
-            const int prefixAdvance = renderer.getTextAdvanceX(wordFont, prefix.c_str(), style, tracking);
+            const int prefixAdvance = renderer.getTextAdvanceX(wordFont, prefix.c_str(), style, wordTracking);
             const int glyphLeft = drawX + prefixAdvance + selected->left;
             const auto oldClip = renderer.getClipRect();
             const int newRight = std::min(oldClip[0] + oldClip[2], glyphLeft + target);
             if (newRight > oldClip[0]) {
               renderer.setClipRect(oldClip[0], oldClip[1], newRight - oldClip[0], oldClip[3]);
-              renderer.drawText(wordFont, drawX, wordY, displayWord.c_str(), true, style, baseDir, tracking);
+              renderer.drawText(wordFont, drawX, wordY, displayWord.c_str(), true, style, baseDir, wordTracking);
               renderer.setClipRect(oldClip[0], oldClip[1], oldClip[2], oldClip[3]);
               renderedShortHyphen = true;
             }
           }
           if (!renderedShortHyphen) {
-            renderer.drawText(wordFont, drawX, wordY, displayWord.c_str(), true, style, baseDir, tracking);
+            renderer.drawText(wordFont, drawX, wordY, displayWord.c_str(), true, style, baseDir, wordTracking);
             renderedShortHyphen = true;
           }
         }
@@ -473,13 +475,13 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
       const bool rtl = BidiUtils::startsWithRtl(word);
       const int prefixX = drawX + (rtl ? focusSplitXArr[i] : 0);
       const int suffixX = drawX + (rtl ? 0 : focusSplitXArr[i]);
-      renderer.drawText(wordFont, prefixX, wordY, boldBuf, true, boldStyle, baseDir, tracking);
-      renderer.drawText(wordFont, suffixX, wordY, word + boldLen, true, currentStyle, baseDir, tracking);
+      renderer.drawText(wordFont, prefixX, wordY, boldBuf, true, boldStyle, baseDir, wordTracking);
+      renderer.drawText(wordFont, suffixX, wordY, word + boldLen, true, currentStyle, baseDir, wordTracking);
     } else if (!renderedShortHyphen) {
-      if (optimizedSpacing && wordFont == fontId) {
+      if (optimizedSpacing && wordFont == fontId && i >= protectedMarkerWords) {
         drawOptimizedWord(renderer, wordFont, drawX, wordY, word, currentStyle, baseDir, optimizationAcc);
       } else {
-        renderer.drawText(wordFont, drawX, wordY, word, true, currentStyle, baseDir, tracking);
+        renderer.drawText(wordFont, drawX, wordY, word, true, currentStyle, baseDir, wordTracking);
       }
     }
 
@@ -493,7 +495,7 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
         const RubyDrawInfo& ruby = rubies[i];
         if (ruby.spread == 0) {
           renderer.drawText(fontId, ruby.x, rubyY, rubyTexts[i].c_str(), true, EpdFontFamily::SUP, ruby.baseDir,
-                            tracking);
+                            wordTracking);
         } else {
           // The edge gap is capped (see layout), so the remaining space is split evenly over the n-1
           // gaps between tokens. Token k starts after the edge gap plus k inner gaps. Computed from k
@@ -506,8 +508,8 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
             const int tokenIndex = ruby.baseDir == BidiUtils::BidiBaseDir::RTL ? n - 1 - k : k;
             rubyToken(ruby.text, ruby.breaks, static_cast<size_t>(tokenIndex), tok);
             const int gx = ruby.x + pen + ruby.edge + (innerTotal * k + (n - 1) / 2) / (n - 1);
-            renderer.drawText(fontId, gx, rubyY, tok.c_str(), true, EpdFontFamily::SUP, ruby.baseDir, tracking);
-            pen += renderer.getTextAdvanceX(fontId, tok.c_str(), EpdFontFamily::SUP, tracking);
+            renderer.drawText(fontId, gx, rubyY, tok.c_str(), true, EpdFontFamily::SUP, ruby.baseDir, wordTracking);
+            pen += renderer.getTextAdvanceX(fontId, tok.c_str(), EpdFontFamily::SUP, wordTracking);
           }
         }
       }
@@ -519,16 +521,16 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
 
     if (EpdFontFamily::hasTextDecoration(currentStyle)) {
       int lineStartX = drawX;
-      int lineWidth = renderer.getTextAdvanceX(wordFont, word, currentStyle, tracking, baseDir,
+      int lineWidth = renderer.getTextAdvanceX(wordFont, word, currentStyle, wordTracking, baseDir,
                                                GfxRenderer::TextMeasureMode::Rendered);
 
       // Do not decorate the synthetic em-space used for paragraph indentation.
       if (wordTextLen(i) >= 3 && static_cast<uint8_t>(word[0]) == 0xE2 && static_cast<uint8_t>(word[1]) == 0x80 &&
           static_cast<uint8_t>(word[2]) == 0x83) {
         const char* visibleText = word + 3;
-        lineStartX += renderer.getTextAdvanceX(wordFont, "\xe2\x80\x83", currentStyle, tracking, baseDir,
+        lineStartX += renderer.getTextAdvanceX(wordFont, "\xe2\x80\x83", currentStyle, wordTracking, baseDir,
                                                GfxRenderer::TextMeasureMode::Rendered);
-        lineWidth = renderer.getTextAdvanceX(wordFont, visibleText, currentStyle, tracking, baseDir,
+        lineWidth = renderer.getTextAdvanceX(wordFont, visibleText, currentStyle, wordTracking, baseDir,
                                              GfxRenderer::TextMeasureMode::Rendered);
       }
 
@@ -585,6 +587,7 @@ bool TextBlock::serialize(HalFile& file) const {
   serialization::writePod(file, textBytes);
   serialization::writePod(file, paragraphStartWord);
   serialization::writePod(file, letterSpacingConfig);
+  serialization::writePod(file, protectedMarkerWords);
   if (numWords > 0) {
     const size_t size = arenaSize(numWords, focusPresent, textBytes);
     if (file.write(arena.get(), size) != size) {
@@ -636,15 +639,17 @@ std::unique_ptr<TextBlock> TextBlock::deserialize(HalFile& file) {
   uint16_t textBytes;
   uint16_t paragraphStartWord;
   uint8_t letterSpacingConfig;
+  uint8_t protectedMarkerWords;
   serialization::readPod(file, wc);
   serialization::readPod(file, hasFocus);
   serialization::readPod(file, textBytes);
   serialization::readPod(file, paragraphStartWord);
   serialization::readPod(file, letterSpacingConfig);
+  serialization::readPod(file, protectedMarkerWords);
 
   // Sanity checks: cap the arena allocation and reject impossible geometry
   // (every word carries at least its NUL terminator).
-  if (wc > 10000 || (paragraphStartWord != UINT16_MAX && paragraphStartWord >= wc)) {
+  if (wc > 10000 || protectedMarkerWords > wc || (paragraphStartWord != UINT16_MAX && paragraphStartWord >= wc)) {
     LOG_ERR("TXB", "Deserialization failed: word count %u exceeds maximum", wc);
     return nullptr;
   }
@@ -662,6 +667,7 @@ std::unique_ptr<TextBlock> TextBlock::deserialize(HalFile& file) {
   block->textBytes = textBytes;
   block->paragraphStartWord = paragraphStartWord;
   block->letterSpacingConfig = letterSpacingConfig;
+  block->protectedMarkerWords = protectedMarkerWords;
   block->focusPresent = hasFocus != 0;
 
   if (wc > 0) {

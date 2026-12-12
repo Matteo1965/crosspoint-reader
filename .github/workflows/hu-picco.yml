@@ -57,6 +57,10 @@ jobs:
         run: |
           set -euo pipefail
           pio run -e picco | tee pio.log
+      - name: Fixed leading marker regression tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror test/fixed_leading_marker/FixedLeadingMarkerTest.cpp -o /tmp/fixed-leading-marker-test
+          /tmp/fixed-leading-marker-test
       - name: Build and run Hungarian hyphenation unit tests
         run: |
           set -euo pipefail

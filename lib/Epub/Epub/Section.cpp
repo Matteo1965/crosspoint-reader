@@ -88,7 +88,8 @@ namespace {
 // v83 (HU): fixed dialogue spacing normalization.
 // v84 (HU): shared source-image cache paths, dimension-specific pixel caches.
 // Restored Kobalt Hungarian compound protection families (HU-PICCO-167).
-constexpr uint8_t SECTION_FILE_VERSION = 85;
+// v86: combined Metalio 059 leading marker gaps and protected tracking metadata.
+constexpr uint8_t SECTION_FILE_VERSION = 86;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects

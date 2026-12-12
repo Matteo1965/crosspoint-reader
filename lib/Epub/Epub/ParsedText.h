@@ -106,6 +106,8 @@ class ParsedText {
   // Separate from firstLineConsumed: a <br> line suppresses the indent but still starts a
   // new clipping paragraph.
   bool paragraphStartEmitted = false;
+  size_t fixedLeadingGap = 0;
+  bool pendingFixedLeadingSpace = false;
   std::vector<std::string> reorderedWordsScratch;
   std::vector<EpdFontFamily::Style> reorderedStylesScratch;
   std::vector<uint16_t> reorderedWidthsScratch;
@@ -142,7 +144,9 @@ class ParsedText {
                    const std::function<void(std::unique_ptr<TextBlock>, uint32_t)>& processLine,
                    const GfxRenderer& renderer, int fontId);
   std::vector<uint16_t> calculateWordWidths(const GfxRenderer& renderer, int fontId);
-  bool isFixedDialogueBoundary(size_t boundary) const;
+  bool isFixedDialogueBoundary(size_t boundary) const {
+    return fixedDialogueSpacing && !paragraphStartEmitted && fixedLeadingGap != 0 && boundary == fixedLeadingGap;
+  }
 
  public:
   static void setOpticalMarginEnabled(bool enabled) { opticalMarginEnabled_ = enabled; }
@@ -182,7 +186,11 @@ class ParsedText {
   std::string getRubyTextAt(size_t index) const { return index < rubyTexts.size() ? rubyTexts[index] : std::string(); }
   void ensureRubyCapacity();
   void suppressFirstLineIndent() { firstLineConsumed = true; }
-  void resetFirstLineIndent() { firstLineConsumed = paragraphStartEmitted = false; }
+  void resetFirstLineIndent() {
+    firstLineConsumed = paragraphStartEmitted = false;
+    fixedLeadingGap = 0;
+    pendingFixedLeadingSpace = false;
+  }
   void setBlockStyle(const BlockStyle& blockStyle) { this->blockStyle = blockStyle; }
   BlockStyle& getBlockStyle() { return blockStyle; }
   size_t size() const { return words.size(); }
