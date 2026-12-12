@@ -74,6 +74,11 @@ jobs:
           set -euo pipefail
           pio run -e metalio_eink4_plus | tee pio.log
 
+      - name: Fixed leading marker regression tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror test/fixed_leading_marker/FixedLeadingMarkerTest.cpp -o /tmp/fixed-leading-marker-test
+          /tmp/fixed-leading-marker-test
+
       - name: Hungarian hyphenation regression tests
         run: |
           set -euo pipefail

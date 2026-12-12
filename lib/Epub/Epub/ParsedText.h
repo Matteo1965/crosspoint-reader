@@ -107,6 +107,11 @@ class ParsedText {
   // Separate from firstLineConsumed: a <br> line suppresses the indent but still starts a
   // new clipping paragraph.
   bool paragraphStartEmitted = false;
+  size_t fixedLeadingGap = 0;  // Boundary index, zero means no fixed marker gap.
+  bool pendingFixedLeadingSpace = false;
+  bool isFixedLeadingGap(size_t boundary) const {
+    return fixedDialogueSpacing && !paragraphStartEmitted && fixedLeadingGap != 0 && boundary == fixedLeadingGap;
+  }
   std::vector<std::string> reorderedWordsScratch;
   std::vector<EpdFontFamily::Style> reorderedStylesScratch;
   std::vector<uint16_t> reorderedWidthsScratch;
@@ -174,7 +179,11 @@ class ParsedText {
   std::string getRubyTextAt(size_t index) const { return index < rubyTexts.size() ? rubyTexts[index] : std::string(); }
   void ensureRubyCapacity();
   void suppressFirstLineIndent() { firstLineConsumed = true; }
-  void resetFirstLineIndent() { firstLineConsumed = paragraphStartEmitted = false; }
+  void resetFirstLineIndent() {
+    firstLineConsumed = paragraphStartEmitted = false;
+    fixedLeadingGap = 0;
+    pendingFixedLeadingSpace = false;
+  }
   void setBlockStyle(const BlockStyle& blockStyle) { this->blockStyle = blockStyle; }
   void setHyphenationEnabled(const bool enabled) { hyphenationEnabled = enabled; }
   bool isHyphenationEnabled() const { return hyphenationEnabled; }

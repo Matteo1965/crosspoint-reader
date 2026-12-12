@@ -109,7 +109,8 @@ namespace {
 // v93: offer 100..200% optimization threshold in 20% steps; migrate saved values.
 // v94: protect meg+gyújt compounds from erroneous ggy reconstruction.
 // Restored Kobalt Hungarian compound protection families (HU-METALIO-PLUS-041).
-constexpr uint8_t SECTION_FILE_VERSION = 96;
+// v97: combined fixed leading dialogue/list gaps (HU-METALIO-PLUS-059).
+constexpr uint8_t SECTION_FILE_VERSION = 97;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
