@@ -1,0 +1,33 @@
+#pragma once
+
+#if HU_METALIO_MP3
+#include "activities/Activity.h"
+#include "audio/MetalioMp3Player.h"
+#include "components/UiAppHost.h"
+
+class Mp3PlayerActivity final : public Activity, private UiAppHost {
+ public:
+  Mp3PlayerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string path);
+  void onEnter() override;
+  void onExit() override;
+  void prepareForSleep() override;
+  void loop() override;
+  void render(RenderLock&&) override;
+  bool preventAutoSleep() override { return player.active() && !player.isPaused(); }
+
+ private:
+  std::string path;
+  std::string title;
+  MetalioMp3Player player;
+  freeink::ui::ButtonProps volumeButton;
+  MetalioMp3Player::State previousState = MetalioMp3Player::State::Idle;
+  uint32_t previousUpdate = 0;
+  bool ignoreConfirmRelease = false;
+  void primary();
+  void changeVolume(int delta);
+  void buildScreen(UiScreen& screen);
+  static void screenEntry(UiScreen& screen, void* context);
+  static void primaryEvent(const freeink::ui::ActionEvent&, void* context);
+  static void volumeEvent(const freeink::ui::ActionEvent& event, void* context);
+};
+#endif

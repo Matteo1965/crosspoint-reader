@@ -17,6 +17,9 @@
 #include "RecentBooksStore.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
+#if HU_METALIO_MP3
+#include "activities/util/Mp3PlayerActivity.h"
+#endif
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
@@ -132,6 +135,9 @@ void FileBrowserActivity::loadFiles() {
           files.emplace_back(filename);
         }
       } else if (FsHelpers::hasReflowableBookExtension(filename) || FsHelpers::hasXtcExtension(filename) ||
+#if HU_METALIO_MP3
+                 FsHelpers::checkFileExtension(filename, ".mp3") ||
+#endif
                  FsHelpers::hasImageExtension(filename)) {
         files.emplace_back(filename);
       }
@@ -377,6 +383,17 @@ void FileBrowserActivity::activateSelected() {
   } else {
     const std::string fullPath = dir + entry;
     lock.unlock();  // onSelectBook launches an activity; don't hold the lock across it
+#if HU_METALIO_MP3
+    if (FsHelpers::checkFileExtension(std::string_view(fullPath), ".mp3")) {
+      auto activity = makeUniqueNoThrow<Mp3PlayerActivity>(renderer, mappedInput, fullPath);
+      if (!activity) {
+        LOG_ERR("MP3", "Cannot allocate player screen");
+        return;
+      }
+      startActivityForResult(std::move(activity), nullptr);
+      return;
+    }
+#endif
     onSelectBook(fullPath);
   }
 }

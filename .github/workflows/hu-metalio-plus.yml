@@ -105,9 +105,14 @@ jobs:
           report = {'baseline': 'HU-METALIO-PLUS-059', 'baseline_flash_bytes': base,
                     'current_flash_bytes': used, 'saved_flash_bytes': base-used,
                     'partition_bytes': capacity, 'free_flash_bytes': capacity-used}
+          report['slim_060_flash_bytes'] = 5565090
+          report['delta_vs_060_flash_bytes'] = used - 5565090
           if os.environ['HU_BUILD_VERSION'] == 'HU-METALIO-PLUS-060':
               assert capacity == 6553600, 'Unexpected partition size change'
               assert used < base, 'Size-optimized build did not reduce flash'
+          if os.environ['HU_BUILD_VERSION'] == 'HU-METALIO-PLUS-061':
+              assert capacity == 6553600, 'Unexpected partition size change'
+              assert capacity - used >= 256 * 1024, 'MP3 build leaves less than 256 KiB free'
           Path('linker-report/comparison.json').write_text(json.dumps(report, indent=2) + '\n')
           print(json.dumps(report, indent=2))
           PY
@@ -152,12 +157,15 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build zlib1g-dev
+          sudo apt-get install -y cmake ninja-build zlib1g-dev ffmpeg
           g++ -std=c++20 -O2 -Ilib/EpdFont -I.pio/build/metalio_eink4_plus test/metalio_size/FontRoundtripTest.cpp -lz -o /tmp/metalio-font-roundtrip
           /tmp/metalio-font-roundtrip
           cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build/test --target HyphenationEvaluationTest
           ctest --test-dir build/test -R 'HungarianHyphenation|HyphenationEval.English' --output-on-failure
+
+      - name: MP3 streaming and sample-rate tests
+        run: bash test/metalio_audio/run.sh
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v6

@@ -135,9 +135,32 @@ See [Development quick start](#development-quick-start) below.
 
 ---
 
+## Metalio Plus Hungarian Edition MP3 preview
+
+The downstream `HU-METALIO-PLUS-061` build adds experimental local MP3 playback
+only on the Metalio E-Ink4 Plus. Put MP3 files on the SD card (for example
+`/audiobooks/Book/01.mp3`) and open a track in the file browser. The player
+starts on the built-in speaker, with play/pause, volume, and elapsed time.
+Back/Home or manual sleep stops playback and releases the audio and SD
+resources. A paused track can auto-sleep. This preview plays individual
+files from the beginning; it deliberately does not save positions, support
+seeking, automatically advance between tracks, play M4B, pair headphones,
+or connect to an audiobook server.
+
+The decoder and 16 kHz stereo ring reside in PSRAM (about 191 KiB total).
+Two short-lived workers own the SD handle and the BH1098 speaker respectively;
+the amplifier and I2S channel are released on exit. The board's pinned SDK,
+shared radio rail, and firmware partition are unchanged. The S31 playback
+stacks reserve 24 KiB and 6 KiB of internal RAM, plus driver DMA; actual
+heap, task stack margin, sound quality, and refresh behavior need hardware
+validation. See `licenses/inx-pro-audio.txt` and `licenses/minimp3.txt`
+for upstream attribution.
+
+
 ## Custom SD-card fonts
 
 **Metalio Plus Hungarian Edition (size-optimized build):** the built-in Noto Sans reader fallback is available at 14 pt. Earlier built-in 12/16/18 pt reading selections fall back to 14 pt; choose an SD-card font for other sizes. The existing Noto Sans UI faces used by book information, the dictionary and slider dialogs are retained. The selectable on-device keyboard layouts are English and Hungarian; this does not limit the languages of books or installed fonts. Native Ubuntu UI glyphs are stored losslessly compressed.
+
 
 On devices with external RAM enabled in CrossPoint, copy `.ttf`, `.otf`, or `.ttc` files to the SD card and select them as reader fonts. Put one file in `/fonts/` or `/.fonts/`, or put one family's files in a subfolder. See the [SD card font guide](./docs/sd-card-fonts.md) for the folder layout and styles.
 

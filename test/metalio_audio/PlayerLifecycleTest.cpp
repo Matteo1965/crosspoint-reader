@@ -1,0 +1,101 @@
+#include "MetalioMp3Player.h"
+#include "Mp3Stream.h"
+
+#include <HalMemory.h>
+#include <HalMetalioSpeaker.h>
+#include <HalPowerManager.h>
+#include <HalStorage.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+
+#include <cassert>
+#include <cstdio>
+
+namespace {
+template <typename Predicate>
+void waitFor(Predicate predicate) {
+  for (int i = 0; i < 3000 && !predicate(); ++i) vTaskDelay(1);
+  assert(predicate());
+}
+
+void checkReleased(MetalioMp3Player& player) {
+  player.stop();
+  waitFor([] { return fake::tasks == 0; });
+  assert(fake::allocations == 0 && fake::openFiles == 0 && fake::locks == 0);
+  assert(!fake::ampOn && !fake::chipOpen);
+}
+size_t expectedFrames(const std::string& path) {
+  HalFile file;
+  assert(Storage.openFileForRead("MP3", path, file));
+  auto stream = std::make_unique<Mp3Stream>();
+  const auto read = [](void* ctx, uint8_t* dst, size_t count) { return static_cast<HalFile*>(ctx)->read(dst, count); };
+  const auto seek = [](void* ctx, uint64_t position) { return static_cast<HalFile*>(ctx)->seek64(position); };
+  assert(stream->begin(&file, read, seek, file.fileSize64()));
+  size_t frames = 0;
+  for (;;) {
+    const auto block = stream->next();
+    assert(block.result != Mp3Stream::Result::Error);
+    if (block.result == Mp3Stream::Result::End) return frames;
+    frames += block.frames;
+  }
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  assert(argc == 2);
+  const std::string path(argv[1]);
+  const size_t expected = expectedFrames(path);
+  MetalioMp3Player player;
+  using State = MetalioMp3Player::State;
+  assert(player.start(path));
+  waitFor([&] { return player.state() == State::Playing; });
+  player.togglePause();
+  assert(player.isPaused());
+  waitFor([] { return !fake::ampOn; });
+  const auto pausedAt = fake::frames.load();
+  vTaskDelay(30);
+  assert(fake::frames == pausedAt);
+  player.changeVolume(200);
+  assert(player.volume() == 100);
+  player.changeVolume(-200);
+  assert(player.volume() == 0);
+  player.togglePause();
+  waitFor([&] { return player.state() == State::Finished; });
+  assert(player.elapsedSeconds() >= 2);
+  assert(fake::frames == expected + 240);  // all input frames plus silent DMA priming
+  checkReleased(player);
+
+  assert(player.start(path));
+  waitFor([&] { return player.state() == State::Playing; });
+  player.togglePause();
+  checkReleased(player);
+
+  const std::string absent = "/not-a-real-mp3-file";
+  assert(player.start(absent));
+  waitFor([&] { return player.state() == State::Failed; });
+  checkReleased(player);
+
+  fake::failChip = true;
+  assert(player.start(path));
+  waitFor([&] { return player.state() == State::Failed; });
+  checkReleased(player);
+  fake::failChip = false;
+
+  fake::silentClock = true;
+  assert(player.start(path));
+  waitFor([&] { return player.state() == State::Failed; });
+  checkReleased(player);
+  fake::silentClock = false;
+
+  for (int core : {0, 1}) {
+    fake::failCore = core;
+    assert(!player.start(path));
+    assert(player.state() == State::Failed);
+    checkReleased(player);
+  }
+  fake::failCore = -1;
+  fake::failAllocation = true;
+  assert(!player.start(path));
+  checkReleased(player);
+  std::puts("MP3 session: pause, resume, EOF, stop, missing file, chip/clock, task and allocation failures PASS");
+}

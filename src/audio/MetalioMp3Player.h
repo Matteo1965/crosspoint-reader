@@ -1,0 +1,58 @@
+#pragma once
+
+#if HU_METALIO_MP3
+#include <HalMemory.h>
+#include <atomic>
+#include <cstdint>
+#include <string>
+
+class Mp3Stream;
+
+// Two joined workers per foreground playback session. The decoder owns the
+// SD file; the feeder alone owns UART/I2S and the amplifier.
+class MetalioMp3Player {
+ public:
+  enum class State { Idle, Starting, Playing, Finished, Failed };
+  ~MetalioMp3Player();
+  bool start(const std::string& path);
+  void stop();
+  void togglePause();
+  void changeVolume(int delta);
+
+  State state() const { return status.load(); }
+  bool isPaused() const { return paused.load(); }
+  bool active() const { return state() == State::Starting || state() == State::Playing; }
+  uint8_t volume() const { return level.load(); }
+  uint32_t elapsedSeconds() const { return seconds.load(); }
+
+ private:
+  // Power-of-two size keeps the monotonic SPSC indexes valid across wrap.
+  static constexpr uint32_t RING_FRAMES = 32768;
+  static constexpr size_t CHUNK_FRAMES = 240;
+  static constexpr uint32_t PREBUFFER_FRAMES = 28000;
+  struct OutputBuffers {
+    int16_t ring[RING_FRAMES * 2];
+    int32_t wide[CHUNK_FRAMES * 2];
+  };
+  HalMemory::PsramBuffer decoderStorage;
+  HalMemory::PsramBuffer outputStorage;
+  Mp3Stream* decoder = nullptr;
+  OutputBuffers* buffers = nullptr;
+  // The activity owns the immutable path until stop() joins both workers.
+  const std::string* filePath = nullptr;
+  std::atomic<State> status{State::Idle};
+  std::atomic<bool> cancelled{false};
+  std::atomic<bool> paused{false};
+  std::atomic<bool> decodeDone{true};
+  std::atomic<bool> feedDone{true};
+  std::atomic<bool> decodeError{false};
+  std::atomic<uint32_t> head{0}, tail{0};
+  std::atomic<uint32_t> seconds{0};
+  std::atomic<uint8_t> level{50};
+
+  static void decoderTask(void* context);
+  static void feederTask(void* context);
+  bool decodeFile();
+  State feed();
+};
+#endif
