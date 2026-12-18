@@ -17,11 +17,18 @@
 
 MetalioMp3Player::~MetalioMp3Player() { stop(); }
 
-bool MetalioMp3Player::start(const std::string& path) {
+bool MetalioMp3Player::start(const std::string& path, uint32_t position, bool startPaused) {
   stop();
-  filePath = &path;
-  cancelled = paused = decodeError = false;
-  head = tail = seconds = 0;
+  if (filePath != path) {
+    index.count = 0;
+    duration = 0;
+    filePath = path;
+  }
+  cancelled = decodeError = false;
+  paused = startPaused;
+  startSeconds = position;
+  head = tail = 0;
+  seconds = position;
   // minimp3 has a large decode scratch frame on the stack. The decoder
   // accesses SD, so its stack is internal RAM, not external PSRAM.
   const auto internal = HalMemory::getInternalHeap();
@@ -73,7 +80,6 @@ void MetalioMp3Player::stop() {
   buffers = nullptr;
   decoderStorage.reset();
   outputStorage.reset();
-  filePath = nullptr;
   status = State::Idle;
 }
 
@@ -85,10 +91,14 @@ void MetalioMp3Player::changeVolume(int delta) {
   level = static_cast<uint8_t>(std::clamp(static_cast<int>(level.load()) + delta, 0, 100));
 }
 
+void MetalioMp3Player::setVolume(uint8_t volume) {
+  level = std::min<uint8_t>(volume, 100);
+}
+
 void MetalioMp3Player::decoderTask(void* context) {
   auto* self = static_cast<MetalioMp3Player*>(context);
   const bool ok = self->decodeFile();
-  if (!ok) LOG_ERR("MP3", "MP3 stream could not be decoded");
+  if (!ok && !self->cancelled) LOG_ERR("MP3", "MP3 stream could not be decoded");
   if (uxTaskGetStackHighWaterMark(nullptr) < 1024) LOG_ERR("MP3", "Decoder stack margin below 1 KiB");
   self->decodeError = !ok;
   self->decodeDone = true;  // no further access to self
@@ -97,12 +107,31 @@ void MetalioMp3Player::decoderTask(void* context) {
 
 bool MetalioMp3Player::decodeFile() {
   HalFile file;
-  if (!Storage.openFileForRead("MP3", *filePath, file)) return false;
+  if (!Storage.openFileForRead("MP3", filePath, file)) return false;
   const auto read = [](void* ctx, uint8_t* dst, size_t count) {
-    return static_cast<HalFile*>(ctx)->read(dst, count);
+    const int n = static_cast<HalFile*>(ctx)->read(dst, count);
+    // Give the idle task time during long header-only scans.
+    if (count >= 8192) vTaskDelay(1);
+    return n;
   };
   const auto seek = [](void* ctx, uint64_t position) { return static_cast<HalFile*>(ctx)->seek64(position); };
-  if (!decoder->begin(&file, read, seek, file.fileSize64())) return false;
+  const uint64_t bytes = file.fileSize64();
+  const uint32_t modified = file.modificationTime();
+  if (!decoder->begin(&file, read, seek, bytes)) return false;
+  if (!index.count || !index.ticks || index.bytes != bytes || indexedModified != modified) {
+    duration = 0;
+    if (!decoder->buildIndex(index, cancelled)) {
+      index.count = 0;
+      return cancelled;
+    }
+    indexedModified = modified;
+  }
+  const uint32_t total = std::max<uint32_t>(1, static_cast<uint32_t>((index.ticks + Mp3Stream::CLOCK / 2) / Mp3Stream::CLOCK));
+  duration = total;
+  startSeconds = std::min(startSeconds, total - 1);
+  seconds = startSeconds;
+  uint64_t discardFrames = 0;
+  if (!decoder->beginAt(index, startSeconds, cancelled, discardFrames)) return cancelled;
   while (!cancelled) {
     const auto block = decoder->next();
     switch (block.result) {
@@ -116,7 +145,8 @@ bool MetalioMp3Player::decodeFile() {
       case Mp3Stream::Result::Frames:
         break;
     }
-    size_t sent = 0;
+    size_t sent = static_cast<size_t>(std::min<uint64_t>(discardFrames, block.frames));
+    discardFrames -= sent;
     while (!cancelled && sent < block.frames) {
       const uint32_t h = head.load();
       const uint32_t index = h & (RING_FRAMES - 1);
@@ -156,10 +186,15 @@ MetalioMp3Player::State MetalioMp3Player::feed() {
   if (!speaker.begin(cancelled)) return cancelled ? State::Idle : State::Failed;
   // Send a quiet frame before enabling the amplifier.
   std::memset(buffers->wide, 0, sizeof(buffers->wide));
-  if (speaker.write(buffers->wide, CHUNK_FRAMES) != CHUNK_FRAMES || !speaker.amplifier(true)) return State::Failed;
-  bool amp = true;
+  if (speaker.write(buffers->wide, CHUNK_FRAMES) != CHUNK_FRAMES) return State::Failed;
+  bool amp = !paused;
+  if (amp) {
+    if (!speaker.amplifier(true)) return State::Failed;
+  } else {
+    powerLock.reset();
+  }
   status = State::Playing;
-  uint64_t played = 0;
+  uint64_t played = uint64_t{seconds.load()} * Mp3Stream::OUTPUT_RATE;
   unsigned stalled = 0;
   while (!cancelled) {
     if (paused) {
@@ -191,7 +226,8 @@ MetalioMp3Player::State MetalioMp3Player::feed() {
         if (head.load() != t) continue;
         // The DMA holds up to 60 ms of samples after the final write.
         vTaskDelay(pdMS_TO_TICKS(80));
-        return decodeError ? State::Failed : State::Finished;
+        if (!decodeError && !cancelled) seconds = duration.load();
+        return cancelled ? State::Idle : (decodeError ? State::Failed : State::Finished);
       }
       vTaskDelay(pdMS_TO_TICKS(5));
       continue;
@@ -213,7 +249,7 @@ MetalioMp3Player::State MetalioMp3Player::feed() {
     stalled = 0;
     tail.store(t + static_cast<uint32_t>(written));
     played += written;
-    seconds.store(static_cast<uint32_t>(played / Mp3Stream::OUTPUT_RATE));
+    seconds.store(std::min(duration.load(), static_cast<uint32_t>(played / Mp3Stream::OUTPUT_RATE)));
   }
   return State::Idle;
 }

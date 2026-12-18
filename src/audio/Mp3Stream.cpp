@@ -1,6 +1,7 @@
 #if HU_METALIO_MP3 || METALIO_AUDIO_HOST
 #include "Mp3Stream.h"
 
+#include <algorithm>
 #include <cstring>
 
 #define MINIMP3_IMPLEMENTATION
@@ -27,6 +28,7 @@ bool Mp3Stream::begin(void* newContext, Read newRead, Seek newSeek, uint64_t byt
   read = newRead;
   seek = newSeek;
   fileBytes = bytes;
+  dataStart = 0;
   used = skipped = 0;
   eof = decoded = false;
   mp3dec_init(&decoder);
@@ -40,11 +42,108 @@ bool Mp3Stream::begin(void* newContext, Read newRead, Seek newSeek, uint64_t byt
     tag += 10;
     if (window[3] == 4 && (window[5] & 0x10)) tag += 10;
     if (tag >= fileBytes || !seek(context, tag)) return false;
+    dataStart = tag;
     used = 0;
     eof = false;
     if (!fill()) return false;
   }
   return used > 0;
+}
+
+void Mp3Stream::Index::add(Anchor anchor) {
+  if (count && anchor.ticks - anchors[count - 1].ticks < uint64_t{strideSeconds} * CLOCK) return;
+  if (count == CAPACITY) {
+    for (size_t i = 0; i < CAPACITY / 2; ++i) anchors[i] = anchors[i * 2];
+    count = CAPACITY / 2;
+    strideSeconds *= 2;
+    if (anchor.ticks - anchors[count - 1].ticks < uint64_t{strideSeconds} * CLOCK) return;
+  }
+  anchors[count++] = anchor;
+}
+
+Mp3Stream::Anchor Mp3Stream::Index::before(uint64_t ticks) const {
+  for (size_t i = count; i > 0; --i) {
+    if (anchors[i - 1].ticks <= ticks) return anchors[i - 1];
+  }
+  return count ? anchors[0] : Anchor{};
+}
+
+bool Mp3Stream::resetAt(uint64_t offset) {
+  if (offset >= fileBytes || !seek(context, offset)) return false;
+  used = skipped = 0;
+  eof = decoded = false;
+  mp3dec_init(&decoder);
+  return fill();
+}
+
+bool Mp3Stream::scan(Index* index, Anchor start, uint64_t target, Anchor& found,
+                     const std::atomic<bool>& cancelled) {
+  if (!resetAt(start.offset)) return false;
+  uint64_t offset = start.offset, ticks = start.ticks;
+  size_t cursor = 0, junk = 0;
+  bool any = false;
+  while (!cancelled) {
+    if (used - cursor <= OVERLAP_BYTES && !eof) {
+      used -= cursor;
+      offset += cursor;
+      std::memmove(window, window + cursor, used);
+      cursor = 0;
+      if (!fill()) return false;
+    }
+    if (cursor >= used) break;
+    mp3dec_frame_info_t info{};
+    const int count = mp3dec_decode_frame(&decoder, window + cursor, static_cast<int>(used - cursor),
+                                         nullptr, &info);
+    if (info.frame_bytes < 0 || static_cast<size_t>(info.frame_bytes) > used - cursor) return false;
+    size_t consumed = static_cast<size_t>(info.frame_bytes);
+    if (count == 0 && info.channels == 0 && !eof && consumed == used - cursor) {
+      consumed -= OVERLAP_BYTES;
+    }
+    if (!consumed) {
+      if (eof) break;
+      return false;
+    }
+    if (count > 0 && info.layer == 3 && info.hz >= 8000 && info.hz <= 48000 && CLOCK % info.hz == 0 &&
+        info.frame_offset >= 0 && info.frame_offset < info.frame_bytes) {
+      Anchor a{ticks, offset + cursor + static_cast<size_t>(info.frame_offset)};
+      if (index) index->add(a);
+      found = a;
+      any = true;
+      junk = 0;
+      if (!index && ticks + uint64_t{static_cast<unsigned>(count)} * (CLOCK / info.hz) > target) return true;
+      ticks += uint64_t{static_cast<unsigned>(count)} * (CLOCK / info.hz);
+    } else if ((junk += consumed) > MAX_SKIPPED) {
+      return false;
+    }
+    cursor += consumed;
+  }
+  if (cancelled || !any) return false;
+  if (index) {
+    index->ticks = ticks;
+    index->bytes = fileBytes;
+  }
+  return true;
+}
+
+bool Mp3Stream::buildIndex(Index& index, const std::atomic<bool>& cancelled) {
+  index.count = 0;
+  index.ticks = index.bytes = 0;
+  index.strideSeconds = 10;
+  Anchor ignored;
+  return scan(&index, {0, dataStart}, 0, ignored, cancelled);
+}
+
+bool Mp3Stream::beginAt(const Index& index, uint32_t seconds, const std::atomic<bool>& cancelled,
+                        uint64_t& discardFrames) {
+  if (!index.count || index.bytes != fileBytes || !index.ticks) return false;
+  const uint64_t target = std::min(uint64_t{seconds} * CLOCK, index.ticks - 1);
+  // Start roughly one second before the target so Layer III bit reservoir
+  // and resampler history settle before audible output begins.
+  const uint64_t warmup = target > CLOCK ? target - CLOCK : 0;
+  Anchor at = index.before(warmup);
+  if (warmup > at.ticks && !scan(nullptr, at, warmup, at, cancelled)) return false;
+  discardFrames = (target - at.ticks) * OUTPUT_RATE / CLOCK;
+  return !cancelled && resetAt(at.offset);
 }
 
 Mp3Stream::Block Mp3Stream::next() {

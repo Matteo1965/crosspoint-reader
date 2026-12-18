@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <string>
 
-class Mp3Stream;
+#include "Mp3Stream.h"
 
 // Two joined workers per foreground playback session. The decoder owns the
 // SD file; the feeder alone owns UART/I2S and the amplifier.
@@ -14,10 +14,12 @@ class MetalioMp3Player {
  public:
   enum class State { Idle, Starting, Playing, Finished, Failed };
   ~MetalioMp3Player();
-  bool start(const std::string& path);
+  bool start(const std::string& path, uint32_t position = 0, bool startPaused = false);
   void stop();
   void togglePause();
   void changeVolume(int delta);
+  void setVolume(uint8_t volume);
+  uint32_t durationSeconds() const { return duration.load(); }
 
   State state() const { return status.load(); }
   bool isPaused() const { return paused.load(); }
@@ -38,8 +40,12 @@ class MetalioMp3Player {
   HalMemory::PsramBuffer outputStorage;
   Mp3Stream* decoder = nullptr;
   OutputBuffers* buffers = nullptr;
-  // The activity owns the immutable path until stop() joins both workers.
-  const std::string* filePath = nullptr;
+  // Only the activity task changes these, after both workers have joined.
+  std::string filePath;
+  Mp3Stream::Index index;
+  uint32_t indexedModified = 0;
+  uint32_t startSeconds = 0;
+  std::atomic<uint32_t> duration{0};
   std::atomic<State> status{State::Idle};
   std::atomic<bool> cancelled{false};
   std::atomic<bool> paused{false};

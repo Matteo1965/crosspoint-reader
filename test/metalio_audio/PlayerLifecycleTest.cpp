@@ -42,7 +42,7 @@ size_t expectedFrames(const std::string& path) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  assert(argc == 2);
+  assert(argc == 3);
   const std::string path(argv[1]);
   const size_t expected = expectedFrames(path);
   MetalioMp3Player player;
@@ -74,6 +74,25 @@ int main(int argc, char** argv) {
   assert(player.start(absent));
   waitFor([&] { return player.state() == State::Failed; });
   checkReleased(player);
+
+  const std::string longTrack(argv[2]);
+  assert(player.start(longTrack, 30, true));
+  waitFor([&] { return player.state() == State::Playing; });
+  assert(player.durationSeconds() >= 75 && player.durationSeconds() <= 76);
+  assert(player.isPaused() && player.elapsedSeconds() == 30 && !fake::ampOn);
+  assert(player.start(longTrack, 60, true));
+  waitFor([&] { return player.state() == State::Playing; });
+  assert(player.isPaused() && player.elapsedSeconds() == 60);
+  assert(player.start(longTrack, 74));
+  waitFor([&] { return player.state() == State::Finished; });
+  assert(player.elapsedSeconds() == player.durationSeconds());
+  checkReleased(player);
+  assert(player.start(path));
+  checkReleased(player);
+  assert(player.start(longTrack));
+  checkReleased(player); // cancel startup/scan on a different file
+  player.setVolume(35);
+  assert(player.volume() == 35);
 
   fake::failChip = true;
   assert(player.start(path));

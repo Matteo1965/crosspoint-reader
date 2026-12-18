@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 
@@ -23,7 +24,28 @@ class Mp3Stream {
   bool begin(void* context, Read read, Seek seek, uint64_t fileBytes);
   Block next();
 
+  // Header-only scan; no PCM decode or unbounded allocation. MP3 sample
+  // rates divide this clock exactly, including MPEG 2.5.
+  static constexpr uint32_t CLOCK = 14112000;
+  struct Anchor { uint64_t ticks = 0, offset = 0; };
+  struct Index {
+    static constexpr size_t CAPACITY = 128;
+    Anchor anchors[CAPACITY]{};
+    size_t count = 0;
+    uint64_t ticks = 0;
+    uint64_t bytes = 0;
+    uint32_t strideSeconds = 10;
+    void add(Anchor anchor);
+    Anchor before(uint64_t ticks) const;
+  };
+  bool buildIndex(Index& index, const std::atomic<bool>& cancelled);
+  bool beginAt(const Index& index, uint32_t seconds, const std::atomic<bool>& cancelled,
+               uint64_t& discardFrames);
  private:
+  bool resetAt(uint64_t offset);
+  bool scan(Index* index, Anchor start, uint64_t target, Anchor& found,
+            const std::atomic<bool>& cancelled);
+
   static constexpr size_t WINDOW_BYTES = 16384;
   static constexpr size_t OVERLAP_BYTES = 8192;
   static constexpr size_t MAX_SKIPPED = 256 * 1024;
@@ -34,6 +56,7 @@ class Mp3Stream {
   Read read = nullptr;
   Seek seek = nullptr;
   uint64_t fileBytes = 0;
+  uint64_t dataStart = 0;
   size_t used = 0;
   size_t skipped = 0;
   bool eof = false;

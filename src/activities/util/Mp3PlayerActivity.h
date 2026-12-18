@@ -22,12 +22,22 @@ class Mp3PlayerActivity final : public Activity, private UiAppHost {
   freeink::ui::ButtonProps volumeButton;
   MetalioMp3Player::State previousState = MetalioMp3Player::State::Idle;
   uint32_t previousUpdate = 0;
+  uint32_t previousSave = 0;
+  uint32_t savedPosition = 0;
+  bool handledFinish = false;
+  bool playbackObserved = false;
+  void startTrack(uint32_t position, bool paused = false);
+  void checkpoint(bool force = false);
+  void stopAndSave();
+  void seekBy(int delta);
+  void advance();
   bool ignoreConfirmRelease = false;
   void primary();
   void changeVolume(int delta);
   void buildScreen(UiScreen& screen);
   static void screenEntry(UiScreen& screen, void* context);
   static void primaryEvent(const freeink::ui::ActionEvent&, void* context);
+  static void seekEvent(const freeink::ui::ActionEvent& event, void* context);
   static void volumeEvent(const freeink::ui::ActionEvent& event, void* context);
 };
 #endif

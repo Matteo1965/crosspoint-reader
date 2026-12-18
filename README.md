@@ -137,15 +137,20 @@ See [Development quick start](#development-quick-start) below.
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-061` build adds experimental local MP3 playback
-only on the Metalio E-Ink4 Plus. Put MP3 files on the SD card (for example
-`/audiobooks/Book/01.mp3`) and open a track in the file browser. The player
-starts on the built-in speaker, with play/pause, volume, and elapsed time.
+The downstream `HU-METALIO-PLUS-062` build extends the experimental local MP3
+player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
+SD card (for example `/audiobooks/Book/01.mp3`) and open a track in the file
+browser. Playback uses the built-in speaker. The player displays elapsed
+and total time, a progress bar, play/pause, ±30-second seek and volume.
+A bounded frame-header index is built on opening each track; a large MP3 may
+take longer to start. Seeking uses the frame time index with decoder preroll,
+not a constant-bitrate byte estimate. Encoder delay and padding are included.
+Position is saved to SD every minute and on pause, exit and sleep; volume is
+remembered. On normal EOF the next MP3 in the same folder (natural filename
+order) starts from its beginning; the finished track's saved position resets.
 Back/Home or manual sleep stops playback and releases the audio and SD
-resources. A paused track can auto-sleep. This preview plays individual
-files from the beginning; it deliberately does not save positions, support
-seeking, automatically advance between tracks, play M4B, pair headphones,
-or connect to an audiobook server.
+resources. A paused track can auto-sleep. This preview does not support M4B,
+headphones, cross-folder playlists or audiobook servers.
 
 The decoder and 16 kHz stereo ring reside in PSRAM (about 191 KiB total).
 Two short-lived workers own the SD handle and the BH1098 speaker respectively;

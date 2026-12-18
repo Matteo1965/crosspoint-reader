@@ -72,8 +72,29 @@ void checkAudio(Input input, bool mono, bool tagged) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  assert(argc == 7);
-  for (int i = 1; i < argc; ++i) checkAudio(fromFile(argv[i]), i <= 3, false);
+  assert(argc == 8);
+  for (int i = 1; i < 7; ++i) checkAudio(fromFile(argv[i]), i <= 3, false);
+
+  for (int i = 1; i < 7; ++i) {
+    auto input = fromFile(argv[i]);
+    auto stream = std::make_unique<Mp3Stream>();
+    std::atomic<bool> cancelled{false};
+    Mp3Stream::Index index;
+    assert(stream->begin(&input, read, seek, input.data.size()));
+    assert(stream->buildIndex(index, cancelled));
+    assert(index.ticks >= 2ULL * Mp3Stream::CLOCK && index.ticks < 3ULL * Mp3Stream::CLOCK);
+    uint64_t discard = 0;
+    assert(stream->beginAt(index, 1, cancelled, discard));
+    size_t frames = 0;
+    for (;;) {
+      const auto block = stream->next();
+      assert(block.result != Mp3Stream::Result::Error);
+      if (block.result == Mp3Stream::Result::End) break;
+      frames += block.frames;
+    }
+    assert(frames > discard && frames - discard >= 15000 && frames - discard < 21000);
+  }
+  std::puts("Header index and seek across all six sample rates PASS");
 
   auto original = fromFile(argv[1]);
   // 200 KiB ID3 tag without decoding or copying the tag into frame storage.
@@ -107,5 +128,33 @@ int main(int argc, char** argv) {
   assert(!stream->begin(&broken, read, seek, broken.data.size()));
   Input empty;
   assert(!stream->begin(&empty, read, seek, 0));
+  Input longTrack = fromFile(argv[7]);
+  const std::atomic<bool> running{false};
+  Mp3Stream::Index index;
+  assert(stream->begin(&longTrack, read, seek, longTrack.data.size()));
+  assert(stream->buildIndex(index, running));
+  assert(index.count >= 6 && index.ticks / Mp3Stream::CLOCK >= 75 && index.ticks / Mp3Stream::CLOCK <= 76);
+  for (uint32_t start : {0, 30, 60, 74}) {
+    uint64_t discard = 0;
+    assert(stream->beginAt(index, start, running, discard));
+    uint64_t frames = 0;
+    for (;;) {
+      const auto block = stream->next();
+      assert(block.result != Mp3Stream::Result::Error);
+      if (block.result == Mp3Stream::Result::End) break;
+      frames += block.frames;
+    }
+    const auto expected = (index.ticks - uint64_t{start} * Mp3Stream::CLOCK) * Mp3Stream::OUTPUT_RATE / Mp3Stream::CLOCK;
+    assert(frames > discard);
+    const auto remaining = static_cast<int64_t>(frames - discard);
+    assert(std::abs(remaining - static_cast<int64_t>(expected)) < Mp3Stream::OUTPUT_RATE / 5);
+  }
+  std::atomic<bool> cancelled{true};
+  assert(!stream->buildIndex(index, cancelled));
+  Mp3Stream::Index compact;
+  for (uint32_t sec = 0; sec < 100000; sec += 10) compact.add({uint64_t{sec} * Mp3Stream::CLOCK, sec * 250});
+  assert(compact.count <= compact.CAPACITY && compact.count > 1 && compact.anchors[0].ticks == 0);
+  assert(compact.before(uint64_t{50000} * Mp3Stream::CLOCK).ticks <= uint64_t{50000} * Mp3Stream::CLOCK);
+  std::puts("VBR duration, sparse index, accurate seek (0/30/60/74s), cancellation and index compaction PASS");
   std::printf("Tag, boundary, corruption and read error checks PASS; decoder object %zu bytes\n", sizeof(Mp3Stream));
 }

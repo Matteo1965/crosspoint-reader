@@ -1,0 +1,106 @@
+#if HU_METALIO_MP3
+#include "Mp3PlaybackStore.h"
+
+#include <FsHelpers.h>
+#include <HalStorage.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+
+namespace {
+constexpr char DIR[] = "/.crosspoint/audio";
+constexpr char VOLUME[] = "/.crosspoint/audio/volume";
+constexpr uint32_t MAGIC = 0x3150334d; // MP31
+struct Position {
+  uint64_t bytes;
+  uint32_t magic, modified, seconds, pathLength;
+};
+std::string positionPath(const std::string& path) {
+  uint64_t hash = 14695981039346656037ULL;
+  for (unsigned char c : path) hash = (hash ^ c) * 1099511628211ULL;
+  char name[64];
+  snprintf(name, sizeof(name), "%s/%016llx.pos", DIR, static_cast<unsigned long long>(hash));
+  return name;
+}
+
+bool identity(const std::string& path, Position& pos) {
+  HalFile source;
+  if (!Storage.openFileForRead("MP3", path, source) || source.isDirectory()) return false;
+  pos = {source.fileSize64(), MAGIC, source.modificationTime(), 0, static_cast<uint32_t>(path.size())};
+  return true;
+}
+
+bool writeState(const std::string& path, const void* data, size_t count, const std::string& extra = {}) {
+  if (!Storage.ensureDirectoryExists("/.crosspoint") || !Storage.ensureDirectoryExists(DIR)) return false;
+  const std::string tmp = path + ".tmp";
+  HalFile out;
+  if (!Storage.openFileForWrite("MP3", tmp, out)) return false;
+  bool ok = out.write(data, count) == count && (extra.empty() || out.write(extra.data(), extra.size()) == extra.size());
+  ok = out.close() && ok;
+  if (ok) ok = Storage.replaceFile(tmp.c_str(), path.c_str());
+  if (!ok) Storage.remove(tmp.c_str());
+  return ok;
+}
+bool orderedBefore(const std::string& a, const std::string& b) {
+  if (FsHelpers::naturalLess(a, b)) return true;
+  if (FsHelpers::naturalLess(b, a)) return false;
+  return a < b;
+}
+}  // namespace
+
+namespace Mp3PlaybackStore {
+uint32_t loadPosition(const std::string& path) {
+  Position expected{};
+  if (!identity(path, expected)) return 0;
+  HalFile in;
+  const auto stored = positionPath(path);
+  if (!Storage.exists(stored.c_str()) || !Storage.openFileForRead("MP3", stored, in)) return 0;
+  Position saved{};
+  if (in.read(&saved, sizeof(saved)) != static_cast<int>(sizeof(saved)) || saved.magic != MAGIC ||
+      saved.bytes != expected.bytes || saved.modified != expected.modified ||
+      saved.pathLength != expected.pathLength || in.fileSize64() != sizeof(saved) + saved.pathLength) return 0;
+  // Validate full path too, so a hash collision cannot restore a different track.
+  char chunk[64];
+  for (size_t i = 0; i < path.size();) {
+    const size_t count = std::min(sizeof(chunk), path.size() - i);
+    if (in.read(chunk, count) != static_cast<int>(count) || std::memcmp(chunk, path.data() + i, count)) return 0;
+    i += count;
+  }
+  return saved.seconds;
+}
+
+bool savePosition(const std::string& path, uint32_t seconds) {
+  Position pos{};
+  if (!identity(path, pos)) return false;
+  pos.seconds = seconds;
+  return writeState(positionPath(path), &pos, sizeof(pos), path);
+}
+
+uint8_t loadVolume() {
+  HalFile file;
+  uint8_t level = 50;
+  if (!Storage.exists(VOLUME) || !Storage.openFileForRead("MP3", VOLUME, file) || file.read(&level, 1) != 1 || level > 100) return 50;
+  return level;
+}
+
+bool saveVolume(uint8_t level) { return writeState(VOLUME, &level, 1); }
+
+std::string nextTrack(const std::string& path) {
+  const size_t slash = path.find_last_of('/');
+  const std::string folder = slash == std::string::npos ? "/" : path.substr(0, slash + 1);
+  const std::string current = path.substr(slash == std::string::npos ? 0 : slash + 1);
+  auto dir = Storage.open(folder.c_str());
+  if (!dir || !dir.isDirectory()) return {};
+  std::string next;
+  char name[500];
+  for (auto file = dir.openNextFile(); file; file = dir.openNextFile()) {
+    if (file.isDirectory() || !file.getName(name, sizeof(name))) continue;
+    if (name[0] == '.' || !FsHelpers::checkFileExtension(std::string_view{name}, ".mp3")) continue;
+    const std::string entry(name);
+    if (orderedBefore(current, entry) && (next.empty() || orderedBefore(entry, next))) next = entry;
+  }
+  return next.empty() ? std::string{} : folder + next;
+}
+}  // namespace Mp3PlaybackStore
+#endif
