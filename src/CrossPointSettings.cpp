@@ -459,12 +459,14 @@ int CrossPointSettings::getReaderFontId() const {
   const uint8_t pt =
       snapToNearestPointSize(BUILTIN_READER_POINT_SIZES, std::size(BUILTIN_READER_POINT_SIZES), fontPointSize);
   switch (pt) {
+#if !defined(HU_METALIO_SIZE_OPTIMIZED)
     case 12:
       return NOTOSANS_12_FONT_ID;
     case 16:
       return NOTOSANS_16_FONT_ID;
     case 18:
       return NOTOSANS_18_FONT_ID;
+#endif
     case 14:
     default:
       return NOTOSANS_14_FONT_ID;

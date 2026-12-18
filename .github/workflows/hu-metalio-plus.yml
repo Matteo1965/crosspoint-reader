@@ -74,16 +74,87 @@ jobs:
           set -euo pipefail
           pio run -e metalio_eink4_plus | tee pio.log
 
+      - name: Collect linker size and verify slim profile
+        env:
+          HU_BUILD_VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          build=.pio/build/metalio_eink4_plus
+          mkdir -p linker-report
+          nm=$(find "$HOME/.platformio/packages" -name riscv32-esp-elf-nm -print -quit)
+          test -n "$nm"
+          tools=$(dirname "$nm")
+          "$nm" --defined-only --print-size --size-sort --radix=d --demangle "$build/firmware.elf" > linker-report/symbols-by-size.txt
+          "$tools/riscv32-esp-elf-size" -A "$build/firmware.elf" > linker-report/sections.txt
+          "$tools/riscv32-esp-elf-readelf" -SW "$build/firmware.elf" > linker-report/elf-sections.txt
+          cp "$build/firmware.map" linker-report/firmware.map
+          cp "$build/font-compression.json" linker-report/font-compression.json
+          if grep -E '(^|[ :])((FR|DE|ES|RU|UK|BE|KK|HE|AR|EL)_(SHIFT_|LANG_|NUM_)*ROW[0-9]*|((FR|DE|ES|RU|UK|BE|KK|HE|AR|EL)_(SHIFT_|LANG_|NUM_)*LAYOUT))([ .]|$)' linker-report/symbols-by-size.txt; then
+            echo "Unexpected foreign keyboard tables linked"; exit 1
+          fi
+          if grep -E 'notosans_(12_|(16|18)_(italic|bolditalic))' linker-report/symbols-by-size.txt; then
+            echo "Unexpected removed reader font linked"; exit 1
+          fi
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          log = Path('pio.log').read_text()
+          matches = re.findall(r'Flash:.*?used\s+(\d+)\s+bytes\s+from\s+(\d+)\s+bytes', log)
+          used, capacity = map(int, matches[-1])
+          base = 6491242  # HU-METALIO-PLUS-059 successful build
+          report = {'baseline': 'HU-METALIO-PLUS-059', 'baseline_flash_bytes': base,
+                    'current_flash_bytes': used, 'saved_flash_bytes': base-used,
+                    'partition_bytes': capacity, 'free_flash_bytes': capacity-used}
+          if os.environ['HU_BUILD_VERSION'] == 'HU-METALIO-PLUS-060':
+              assert capacity == 6553600, 'Unexpected partition size change'
+              assert used < base, 'Size-optimized build did not reduce flash'
+          Path('linker-report/comparison.json').write_text(json.dumps(report, indent=2) + '\n')
+          print(json.dumps(report, indent=2))
+          PY
+          {
+            echo '## Metalio Plus linker size comparison'
+            echo
+            sed 's/^/    /' linker-report/comparison.json
+            echo
+            echo 'Largest linked symbols (bytes):'
+            echo
+            tail -40 linker-report/symbols-by-size.txt | sed 's/^/    /'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload linker size report
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.version.outputs.name }}-linker-report
+          path: linker-report/
+          if-no-files-found: error
+
+      - name: English and Hungarian keyboard parity
+        run: |
+          set -euo pipefail
+          sdk=freeink-sdk/libs/ui/FreeInkUI
+          for variant in baseline slim; do
+            flags=()
+            if [ "$variant" = slim ]; then flags=(-DHU_METALIO_SIZE_OPTIMIZED=1); fi
+            g++ -std=c++17 -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections \
+              "${flags[@]}" -Itest/metalio_size/stubs -Isrc/activities/util -I"$sdk/include" \
+              "$sdk/src/FreeInkUI.cpp" src/activities/util/KeyboardLayoutSet.cpp \
+              test/metalio_size/KeyboardParityTest.cpp -o "/tmp/metalio-keyboard-$variant"
+            "/tmp/metalio-keyboard-$variant" > "/tmp/metalio-keyboard-$variant.txt"
+          done
+          diff -u /tmp/metalio-keyboard-baseline.txt /tmp/metalio-keyboard-slim.txt
+
       - name: Fixed leading marker regression tests
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror test/fixed_leading_marker/FixedLeadingMarkerTest.cpp -o /tmp/fixed-leading-marker-test
           /tmp/fixed-leading-marker-test
 
-      - name: Hungarian hyphenation regression tests
+      - name: Hungarian hyphenation and font parity tests
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build zlib1g-dev
+          g++ -std=c++20 -O2 -Ilib/EpdFont -I.pio/build/metalio_eink4_plus test/metalio_size/FontRoundtripTest.cpp -lz -o /tmp/metalio-font-roundtrip
+          /tmp/metalio-font-roundtrip
           cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build/test --target HyphenationEvaluationTest
           ctest --test-dir build/test -R 'HungarianHyphenation|HyphenationEval.English' --output-on-failure

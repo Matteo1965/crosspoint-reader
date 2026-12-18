@@ -11,14 +11,22 @@
 
 #include "fontIds.h"
 
-// The built-in Noto Sans family is compiled in at exactly these
-// point sizes (see the global font objects in main.cpp).
+// Selectable built-in reader sizes (UI-only faces are registered separately).
+#if defined(HU_METALIO_SIZE_OPTIMIZED)
+// Other Noto Sans reading sizes are supplied by SD fonts.
+inline constexpr uint8_t BUILTIN_READER_POINT_SIZES[] = {14};
+#else
 inline constexpr uint8_t BUILTIN_READER_POINT_SIZES[] = {12, 14, 16, 18};
+#endif
 
 // Selects a built-in size without loading it; returns 0 for other font families.
 inline int builtinReaderFontVariant(const int fontId, const float scale) {
   static constexpr int FAMILIES[][std::size(BUILTIN_READER_POINT_SIZES)] = {
+#if defined(HU_METALIO_SIZE_OPTIMIZED)
+      {NOTOSANS_14_FONT_ID},
+#else
       {NOTOSANS_12_FONT_ID, NOTOSANS_14_FONT_ID, NOTOSANS_16_FONT_ID, NOTOSANS_18_FONT_ID},
+#endif
   };
   for (const int* family : FAMILIES) {
     const int* end = family + std::size(BUILTIN_READER_POINT_SIZES);

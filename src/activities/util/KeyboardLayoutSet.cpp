@@ -20,7 +20,12 @@ freeink::ui::KeyboardLayoutId forLanguage(const Language language) {
   return freeink::ui::KeyboardLayoutId::QwertyEn;
 }
 
-constexpr uint16_t ALL_BITS = static_cast<uint16_t>((uint32_t{1} << COUNT) - 1);
+constexpr uint16_t allBits() {
+  uint16_t bits = 0;
+  for (uint8_t i = 0; i < COUNT; ++i) bits |= bitAt(i);
+  return bits;
+}
+constexpr uint16_t ALL_BITS = allBits();
 
 uint16_t layoutBit(const freeink::ui::KeyboardLayoutId id) {
   const uint8_t i = indexOf(id);

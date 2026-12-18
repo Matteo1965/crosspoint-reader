@@ -137,6 +137,8 @@ See [Development quick start](#development-quick-start) below.
 
 ## Custom SD-card fonts
 
+**Metalio Plus Hungarian Edition (size-optimized build):** the built-in Noto Sans reader fallback is available at 14 pt. Earlier built-in 12/16/18 pt reading selections fall back to 14 pt; choose an SD-card font for other sizes. The existing Noto Sans UI faces used by book information, the dictionary and slider dialogs are retained. The selectable on-device keyboard layouts are English and Hungarian; this does not limit the languages of books or installed fonts. Native Ubuntu UI glyphs are stored losslessly compressed.
+
 On devices with external RAM enabled in CrossPoint, copy `.ttf`, `.otf`, or `.ttc` files to the SD card and select them as reader fonts. Put one file in `/fonts/` or `/.fonts/`, or put one family's files in a subfolder. See the [SD card font guide](./docs/sd-card-fonts.md) for the folder layout and styles.
 
 On other devices, convert the font to `.cpfont` first. `.cpfont` files also work on devices with external RAM enabled and have better performance. No firmware reflash is needed to add fonts.

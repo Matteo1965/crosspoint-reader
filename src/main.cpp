@@ -103,7 +103,15 @@ EpdFont notosans14ItalicFont(&notosans_14_italic);
 EpdFont notosans14BoldItalicFont(&notosans_14_bolditalic);
 EpdFontFamily notosans14FontFamily(14, &notosans14RegularFont, &notosans14BoldFont, &notosans14ItalicFont,
                                    &notosans14BoldItalicFont);
-#ifndef OMIT_FONTS
+#if defined(HU_METALIO_SIZE_OPTIMIZED)
+// Book info/dictionary and slider titles still need these original faces.
+EpdFont notosans16RegularFont(&notosans_16_regular);
+EpdFont notosans16BoldFont(&notosans_16_bold);
+EpdFontFamily notosans16FontFamily(16, &notosans16RegularFont, &notosans16BoldFont);
+EpdFont notosans18RegularFont(&notosans_18_regular);
+EpdFont notosans18BoldFont(&notosans_18_bold);
+EpdFontFamily notosans18FontFamily(18, &notosans18RegularFont, &notosans18BoldFont);
+#elif !defined(OMIT_FONTS)
 EpdFont notosans12RegularFont(&notosans_12_regular);
 EpdFont notosans12BoldFont(&notosans_12_bold);
 EpdFont notosans12ItalicFont(&notosans_12_italic);
@@ -133,11 +141,19 @@ EpdFontFamily notosans18FontFamily(18, &notosans18RegularFont, &notosans18BoldFo
 #include <builtinFonts/ubuntu_10_bold_2bit.h>
 #include <builtinFonts/ubuntu_10_regular_2bit.h>
 #include <builtinFonts/ubuntu_12_bold_2bit.h>
+#if defined(HU_METALIO_SIZE_OPTIMIZED)
+#include <metalio_ui_fonts/ubuntu_12_regular_2bit.h>
+#include <metalio_ui_fonts/ubuntu_15_bold_2bit.h>
+#include <metalio_ui_fonts/ubuntu_15_regular_2bit.h>
+#include <metalio_ui_fonts/ubuntu_18_bold_2bit.h>
+#include <metalio_ui_fonts/ubuntu_18_regular_2bit.h>
+#else
 #include <builtinFonts/ubuntu_12_regular_2bit.h>
 #include <builtinFonts/ubuntu_15_bold_2bit.h>
 #include <builtinFonts/ubuntu_15_regular_2bit.h>
 #include <builtinFonts/ubuntu_18_bold_2bit.h>
 #include <builtinFonts/ubuntu_18_regular_2bit.h>
+#endif
 #include <builtinFonts/ubuntu_8_regular_2bit.h>
 constexpr bool kScaledUi = BoardConfig::DEFAULT_DEVICE.uiScale != 1.0f;
 constexpr bool kNativeUiFaces = BoardConfig::DEFAULT_DEVICE.uiScale == 1.5f;
@@ -698,7 +714,10 @@ void setupDisplayAndFonts(bool seamless = false) {
   renderer.insertFont(NOTOSANS_14_FONT_ID, notosans14FontFamily);
   renderer.insertFont(NOTOSERIF_14_FONT_ID, notoserif14FontFamily);
   renderer.insertFont(NOTOSERIF_18_FONT_ID, notoserif18FontFamily);
-#ifndef OMIT_FONTS
+#if defined(HU_METALIO_SIZE_OPTIMIZED)
+  renderer.insertFont(NOTOSANS_16_FONT_ID, notosans16FontFamily);
+  renderer.insertFont(NOTOSANS_18_FONT_ID, notosans18FontFamily);
+#elif !defined(OMIT_FONTS)
   renderer.insertFont(NOTOSANS_12_FONT_ID, notosans12FontFamily);
   renderer.insertFont(NOTOSANS_16_FONT_ID, notosans16FontFamily);
   renderer.insertFont(NOTOSANS_18_FONT_ID, notosans18FontFamily);
