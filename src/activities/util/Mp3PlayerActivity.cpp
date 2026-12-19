@@ -8,6 +8,7 @@
 #include <I18n.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <utility>
 
@@ -501,7 +502,7 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   style.maxLines = 1;
   const uint32_t sec = player.elapsedSeconds();
   const uint32_t total = player.durationSeconds();
-  char time[64], elapsed[24], duration[24];
+  char elapsed[24], duration[24];
   const auto format = [](char* out, size_t n, uint32_t seconds) {
     snprintf(out, n, "%02lu:%02lu:%02lu", static_cast<unsigned long>(seconds / 3600),
              static_cast<unsigned long>((seconds / 60) % 60), static_cast<unsigned long>(seconds % 60));
@@ -509,49 +510,67 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   format(elapsed, sizeof(elapsed), sec);
   if (total) format(duration, sizeof(duration), total);
   else snprintf(duration, sizeof(duration), "--:--:--");
-  snprintf(time, sizeof(time), "%s / %s", elapsed, duration);
-  screen.target().text(screen.takeTop(line, timeGap), time, style);
+
+  // Keep the 067 vertical budget so the cover and control rows do not move.
+  const auto timeBand = screen.takeTop(line, timeGap);
+  auto progressBand = screen.takeTop(12, controlGap);
+  const auto seekBand = screen.takeTop(theme.rowHeight, controlGap);
+  const int16_t iconSize = std::max(1, std::min({32, int(seekBand.height) - 4, seekBand.width / 5 - 4}));
+  const auto mediaSlot = [&](int slot) {
+    const int16_t x = seekBand.x + seekBand.width * slot / 5;
+    const int16_t right = seekBand.x + seekBand.width * (slot + 1) / 5;
+    return fui::Rect{x, seekBand.y, static_cast<int16_t>(right - x), seekBand.height};
+  };
+  // Match the visible ink edges, not the full button hit areas or bitmap padding.
+  const auto firstIcon = fui::centeredRect(mediaSlot(0), fui::Size{iconSize, iconSize});
+  const auto lastIcon = fui::centeredRect(mediaSlot(4), fui::Size{iconSize, iconSize});
+  const int outerMargin = (mp3Icons::TrackOuterMargin * iconSize + mp3Icons::Previous.width / 2) /
+                          mp3Icons::Previous.width;
+  const int16_t left = firstIcon.x + outerMargin;
+  const int16_t right = lastIcon.right() - outerMargin;
+  progressBand.x = left;
+  progressBand.width = std::max(0, int(right) - left);
+
+  // The target uses logical coordinates. Move the smaller time line's center
+  // 16 physical pixels down, clamped to the available space above the bar.
+  auto timeStyle = theme.smallText;
+  timeStyle.maxLines = 1;
+  const int16_t timeLine = screen.target().lineHeight(timeStyle.font);
+  const int timeShift = static_cast<int>(std::lround(16.0f / renderer.uiScale()));
+  const int availableTime = progressBand.y - timeBand.y;
+  if (timeLine > 0 && availableTime >= timeLine && progressBand.width > 0) {
+    const int16_t timeY = timeBand.y +
+                         std::clamp((timeBand.height - timeLine) / 2 + timeShift, 0, availableTime - timeLine);
+    const int16_t half = progressBand.width / 2;
+    timeStyle.align = fui::TextAlign::Left;
+    screen.target().text(fui::Rect{left, timeY, half, timeLine}, elapsed, timeStyle);
+    timeStyle.align = fui::TextAlign::Right;
+    screen.target().text(fui::Rect{static_cast<int16_t>(left + half), timeY,
+                                  static_cast<int16_t>(progressBand.width - half), timeLine}, duration, timeStyle);
+  }
   fui::ProgressBarProps progress;
   progress.value = static_cast<int32_t>(sec);
   progress.max = static_cast<int32_t>(total);
   progress.border = fui::Paint::solid(fui::Color::Black);
   progress.borderWidth = 1;
-  auto progressBand = screen.takeTop(12, controlGap);
-  const int16_t progressInset = progressBand.width / 32;
-  progressBand.x += progressInset;
-  progressBand.width -= 2 * progressInset;
   fui::progressBar(screen.frame(), progressBand, progress);
-  const auto seekBand = screen.takeTop(theme.rowHeight, controlGap);
+
   const bool playing = state == MetalioMp3Player::State::Playing;
   const bool canChangeTrack = state != MetalioMp3Player::State::Starting;
-  const auto mediaButton = [&](int slot, fui::BitmapRef icon, fui::ActionId action, int16_t value,
-                               bool enabled, const char* label = nullptr) {
-    const int16_t x = seekBand.x + seekBand.width * slot / 5;
-    const int16_t right = seekBand.x + seekBand.width * (slot + 1) / 5;
+  const auto mediaButton = [&](int slot, fui::BitmapRef icon, fui::ActionId action, int16_t value, bool enabled) {
     fui::ButtonProps button;
     button.icon = icon;
     button.action = action;
     button.value = value;
     button.enabled = enabled;
     button.padding = fui::Insets{2, 2, 2, 2};
-    button.text = style;
-    button.label = label;
-    const int available = right - x - 4;
-    int iconWidth = available;
-    if (label) {
-      iconWidth -= screen.target().measureText(style.font, label, style).width + button.gap;
-      if (iconWidth < 16) {
-        button.label = nullptr;
-        iconWidth = available;
-      }
-    }
-    button.iconSize = std::max(1, std::min({label ? 26 : 32, int(seekBand.height) - 4, iconWidth}));
-    screen.button(button, fui::Rect{x, seekBand.y, static_cast<int16_t>(right - x), seekBand.height});
+    button.iconSize = iconSize;
+    screen.button(button, mediaSlot(slot));
   };
   mediaButton(0, mp3Icons::Previous, TRACK, -1, canChangeTrack);
-  mediaButton(1, mp3Icons::Rewind, SEEK, -30, playing, "30 s");
+  mediaButton(1, mp3Icons::Rewind, SEEK, -30, playing);
   mediaButton(2, playing && !player.isPaused() ? mp3Icons::Pause : mp3Icons::Play, PLAY_PAUSE, 0, canChangeTrack);
-  mediaButton(3, mp3Icons::Forward, SEEK, 30, playing, "30 s");
+  mediaButton(3, mp3Icons::Forward, SEEK, 30, playing);
   mediaButton(4, mp3Icons::Next, TRACK, 1, canChangeTrack);
 
   char volumeText[64];

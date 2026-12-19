@@ -122,7 +122,9 @@ jobs:
           report['delta_vs_065_flash_bytes'] = used - 5647894
           report['mp3_066_flash_bytes'] = 5647970
           report['delta_vs_066_flash_bytes'] = used - 5647970
-          if os.environ['HU_BUILD_VERSION'] in ('HU-METALIO-PLUS-061', 'HU-METALIO-PLUS-062', 'HU-METALIO-PLUS-063', 'HU-METALIO-PLUS-064', 'HU-METALIO-PLUS-065', 'HU-METALIO-PLUS-066', 'HU-METALIO-PLUS-067'):
+          report['mp3_067_flash_bytes'] = 5649166
+          report['delta_vs_067_flash_bytes'] = used - 5649166
+          if os.environ['HU_BUILD_VERSION'] in ('HU-METALIO-PLUS-061', 'HU-METALIO-PLUS-062', 'HU-METALIO-PLUS-063', 'HU-METALIO-PLUS-064', 'HU-METALIO-PLUS-065', 'HU-METALIO-PLUS-066', 'HU-METALIO-PLUS-067', 'HU-METALIO-PLUS-068'):
               assert capacity == 6553600, 'Unexpected partition size change'
               assert capacity - used >= 256 * 1024, 'MP3 build leaves less than 256 KiB free'
           Path('linker-report/comparison.json').write_text(json.dumps(report, indent=2) + '\n')
