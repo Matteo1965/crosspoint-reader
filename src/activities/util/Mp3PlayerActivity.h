@@ -1,6 +1,8 @@
 #pragma once
 
 #if HU_METALIO_MP3
+#include <HalMetalioBluetooth.h>
+
 #include "activities/Activity.h"
 #include "audio/MetalioMp3Player.h"
 #include "audio/Mp3Artwork.h"
@@ -14,13 +16,21 @@ class Mp3PlayerActivity final : public Activity, private UiAppHost {
   void prepareForSleep() override;
   void loop() override;
   void render(RenderLock&&) override;
-  bool preventAutoSleep() override { return player.active() && !player.isPaused(); }
+  bool preventAutoSleep() override {
+    return (bluetoothPanel && bluetooth.busy()) || (player.active() && !player.isPaused());
+  }
 
  private:
   std::string path;
   std::string title;
+  HalMetalioBluetooth bluetooth;
   MetalioMp3Player player;
   Mp3Artwork artwork;
+  bool bluetoothPanel = false;
+  bool bluetoothOutput = false;
+  uint32_t outputPosition = 0;
+  bool outputPaused = false;
+  size_t bluetoothPage = 0;
   freeink::ui::Rect coverRect{};
   bool nativeCoverShown = false;
   freeink::ui::ButtonProps volumeButton;
@@ -38,10 +48,18 @@ class Mp3PlayerActivity final : public Activity, private UiAppHost {
   bool ignoreConfirmRelease = false;
   void primary();
   void changeVolume(int delta);
+  void saveForOutputChange();
+  void openBluetooth();
+  void useSpeaker();
+  void pollBluetooth();
+  void resumeBluetooth();
+  void bluetoothAction(int value);
+  void buildBluetoothScreen(UiScreen& screen);
   void buildScreen(UiScreen& screen);
   static void screenEntry(UiScreen& screen, void* context);
   static void primaryEvent(const freeink::ui::ActionEvent&, void* context);
   static void seekEvent(const freeink::ui::ActionEvent& event, void* context);
   static void volumeEvent(const freeink::ui::ActionEvent& event, void* context);
+  static void bluetoothEvent(const freeink::ui::ActionEvent& event, void* context);
 };
 #endif

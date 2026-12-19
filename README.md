@@ -137,10 +137,10 @@ See [Development quick start](#development-quick-start) below.
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-064` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-065` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open a track in the file
-browser. Playback uses the built-in speaker. The player displays elapsed
+browser. Playback initially uses the built-in speaker. The player displays elapsed
 and total time, a progress bar, play/pause, ±30-second seek and volume.
 The album or track title and artist appear in bold above the cover, with
 the chapter title below when an album is present.
@@ -166,13 +166,33 @@ not a constant-bitrate byte estimate. Encoder delay and padding are included.
 Position is saved to SD every minute and on pause, exit and sleep; volume is
 remembered. On normal EOF the next MP3 in the same folder (natural filename
 order) starts from its beginning; the finished track's saved position resets.
-Back/Home or manual sleep stops playback and releases the audio and SD
-resources. A paused track can auto-sleep. This preview does not support M4B,
-headphones, cross-folder playlists or audiobook servers.
+Tap **Bluetooth** between the volume buttons to pause playback and search
+for nearby Classic Bluetooth audio devices. Put the headphones or speaker
+in pairing mode and select a device on the list (up to 12, three per page).
+After the chip confirms connection, playback resumes from the saved position
+and the built-in amplifier stays muted. A paused track remains paused.
+Tap **BT: ON** or choose **Speaker** to restore local output. Connection
+failure or an explicit link-loss report does not automatically play audio on
+the built-in speaker. Retry discovery or select Speaker. Pairing is
+activity-scoped. If an older chip explicitly confirms a stored-device
+reconnection, choose **Use device** to route audio there. Chip firmware V1.14
+and later does not auto-reconnect; use discovery again. Host-managed persistent
+pairing, unreported link loss and headset media controls are not implemented
+in this preview. The chip command sequence follows the vendor's
+[Bluetooth audio protocol](https://github.com/CloudZao/Metalio-E-INK4-Plus/blob/main/docs/ble_chip-audio-protocol.en.md).
+Back in the Bluetooth picker returns to local output at the previous
+position and pause state. Back/Home from playback or manual sleep stops
+playback and releases UART, I2S and SD; exit requests the local audio mode
+without cycling the shared radio rail. Pairing, compatibility, audio quality
+and link-loss handling require physical-device testing.
+A paused track can auto-sleep. This preview does not support M4B,
+cross-folder playlists or audiobook servers.
 
 The decoder and 16 kHz stereo ring reside in PSRAM (about 191 KiB total).
-Two short-lived workers own the SD handle and the BH1098 speaker respectively;
-the amplifier and I2S channel are released on exit. The board's pinned SDK,
+Two short-lived workers own the SD handle and I2S playback respectively.
+The activity owns Bluetooth UART mode/discovery only after joining the speaker
+worker; Bluetooth seeks and chapter changes leave the chip in transmit mode.
+The amplifier and I2S channel are released on exit. The board's pinned SDK,
 shared radio rail, and firmware partition are unchanged. The S31 playback
 stacks reserve 24 KiB and 6 KiB of internal RAM, plus driver DMA; actual
 heap, task stack margin, sound quality, and refresh behavior need hardware

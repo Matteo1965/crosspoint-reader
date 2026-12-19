@@ -94,6 +94,20 @@ int main(int argc, char** argv) {
   player.setVolume(35);
   assert(player.volume() == 35);
 
+  // Bluetooth output never energizes the local amplifier. The real UART
+  // ownership/mode sequence is separately tested with the HAL mock.
+  assert(player.start(longTrack, 30, true, true));
+  waitFor([&] { return player.state() == State::Playing; });
+  assert(fake::btOutput && !fake::ampOn && player.isPaused());
+  const auto framesBeforeBluetoothResume = fake::frames.load();
+  player.togglePause();
+  waitFor([&] { return fake::frames.load() > framesBeforeBluetoothResume && !player.isPaused(); });
+  assert(!fake::ampOn);
+  assert(player.start(longTrack, 60, true, true));
+  waitFor([&] { return player.state() == State::Playing; });
+  assert(fake::btOutput && !fake::ampOn && player.elapsedSeconds() == 60);
+  checkReleased(player);
+
   fake::failChip = true;
   assert(player.start(path));
   waitFor([&] { return player.state() == State::Failed; });

@@ -14,8 +14,10 @@ constexpr int UART_TX = 39;
 constexpr int UART_RX = 38;
 constexpr uint32_t SAMPLE_RATE = 16000;
 
+}  // namespace
+
 // BH1098 mode 1 makes the module the I2S clock master.
-bool selectSpeaker(const std::atomic<bool>& cancelled) {
+bool HalMetalioSpeaker::selectSpeakerMode(const std::atomic<bool>& cancelled) {
   for (int i = 0; i < 256 && Serial1.available(); ++i) Serial1.read();
   Serial1.print("AT+RX=2\r\n");
   const uint32_t start = millis();
@@ -27,34 +29,45 @@ bool selectSpeaker(const std::atomic<bool>& cancelled) {
   Serial1.print("AT+MODE=1\r\n");
   char line[96] = {};
   size_t pos = 0;
+  bool discard = false;
   const uint32_t sent = millis();
   while (!cancelled && millis() - sent < 1000) {
     for (int i = 0; i < 128 && Serial1.available(); ++i) {
       const int ch = Serial1.read();
       if (ch == '\r' || ch == '\n') {
+        while (pos && line[pos - 1] == ' ') --pos;
         line[pos] = '\0';
-        if (std::strstr(line, "SET MODE 1")) return true;
+        const char* message = line;
+        while (*message == ' ') ++message;
+        if (!discard && std::strcmp(message, "SET MODE 1") == 0) return true;
         pos = 0;
-      } else if (ch >= 32 && ch < 127 && pos < sizeof(line) - 1) {
+        discard = false;
+      } else if (!discard && ch >= 32 && ch < 127 && pos < sizeof(line) - 1) {
         line[pos++] = static_cast<char>(ch);
+      } else {
+        discard = true;
       }
     }
     delay(5);
   }
   return false;
 }
-}  // namespace
 
 HalMetalioSpeaker::~HalMetalioSpeaker() { end(); }
 
-bool HalMetalioSpeaker::begin(const std::atomic<bool>& cancelled) {
+bool HalMetalioSpeaker::begin(const std::atomic<bool>& cancelled, bool bluetooth) {
+  bluetoothOutput = bluetooth;
   if (!freeink::metalioplus::ensureBooted() || !amplifier(false)) return false;
-  Serial1.begin(115200, SERIAL_8N1, UART_RX, UART_TX);
-  uartOpen = true;
-  if (!selectSpeaker(cancelled)) {
-    LOG_ERR("MP3", "Audio chip did not acknowledge speaker mode");
-    end();
-    return false;
+  // The activity owns UART and the already confirmed mode 2 for Bluetooth.
+  // Never reselect the speaker or disconnect on a seek/chapter transition.
+  if (!bluetoothOutput) {
+    Serial1.begin(115200, SERIAL_8N1, UART_RX, UART_TX);
+    uartOpen = true;
+    if (!selectSpeakerMode(cancelled)) {
+      LOG_ERR("MP3", "Audio chip did not acknowledge speaker mode");
+      end();
+      return false;
+    }
   }
 
   i2s_chan_config_t chan = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_SLAVE);
@@ -86,6 +99,7 @@ bool HalMetalioSpeaker::begin(const std::atomic<bool>& cancelled) {
 }
 
 bool HalMetalioSpeaker::amplifier(bool enabled) {
+  if (bluetoothOutput) enabled = false;
   if (freeink::metalioplus::setOutput(freeink::metalioplus::PIN_AMP_ENABLE, enabled)) return true;
   LOG_ERR("MP3", "Amplifier control failed");
   return false;
@@ -99,7 +113,7 @@ size_t HalMetalioSpeaker::write(const int32_t* stereo, size_t frames) {
 }
 
 void HalMetalioSpeaker::end() {
-  if (uartOpen) {
+  if (uartOpen || bluetoothOutput) {
     if (!amplifier(false)) amplifier(false);
   }
   if (tx) {
@@ -113,5 +127,6 @@ void HalMetalioSpeaker::end() {
     Serial1.end();
     uartOpen = false;
   }
+  bluetoothOutput = false;
 }
 #endif

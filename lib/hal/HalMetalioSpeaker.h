@@ -14,7 +14,9 @@ class HalMetalioSpeaker {
   HalMetalioSpeaker(const HalMetalioSpeaker&) = delete;
   HalMetalioSpeaker& operator=(const HalMetalioSpeaker&) = delete;
 
-  bool begin(const std::atomic<bool>& cancelled);
+  bool begin(const std::atomic<bool>& cancelled, bool bluetooth = false);
+  // Caller already owns the open UART; mode 1 is also the Bluetooth exit path.
+  static bool selectSpeakerMode(const std::atomic<bool>& cancelled);
   bool amplifier(bool enabled);
   size_t write(const int32_t* stereo, size_t frames);
   void end();
@@ -22,6 +24,7 @@ class HalMetalioSpeaker {
  private:
   void* tx = nullptr;
   bool uartOpen = false;
+  bool bluetoothOutput = false;
   bool channelEnabled = false;
 };
 #endif

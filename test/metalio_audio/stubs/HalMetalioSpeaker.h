@@ -7,20 +7,23 @@
 namespace fake {
 inline std::atomic<bool> chipOpen{false}, ampOn{false}, failChip{false}, silentClock{false};
 inline std::atomic<size_t> frames{0};
+inline std::atomic<bool> btOutput{false};
 }
 class HalMetalioSpeaker {
  public:
   ~HalMetalioSpeaker() {
     fake::ampOn = false;
     fake::chipOpen = false;
+    fake::btOutput = false;
   }
-  bool begin(const std::atomic<bool>& cancelled) {
+  bool begin(const std::atomic<bool>& cancelled, bool bluetooth = false) {
     if (cancelled || fake::failChip) return false;
     fake::chipOpen = true;
+    fake::btOutput = bluetooth;
     return true;
   }
   bool amplifier(bool enabled) {
-    fake::ampOn = enabled;
+    fake::ampOn = enabled && !fake::btOutput;
     return true;
   }
   size_t write(const int32_t*, size_t count) {

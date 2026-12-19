@@ -50,3 +50,7 @@ g++ -std=c++20 -O2 -Wall -Wextra -Werror -DMETALIO_AUDIO_HOST=1 -Isrc/audio \
 g++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread -DHU_METALIO_MP3=1 -DMAX_WIDTH=3072 -Isrc/audio -Itest/metalio_audio/stubs \
   src/audio/Mp3Metadata.cpp src/audio/Mp3Artwork.cpp test/metalio_audio/Mp3ArtworkTest.cpp -o "$tmp/artwork-test"
 "$tmp/artwork-test" "$tmp/sd"
+
+g++ -std=c++20 -O2 -Wall -Wextra -Werror -DHU_METALIO_MP3=1 -Ilib/hal -Itest/metalio_audio/stubs \
+  lib/hal/HalMetalioBluetooth.cpp lib/hal/HalMetalioSpeaker.cpp test/metalio_audio/BluetoothHalTest.cpp -o "$tmp/bt-hal-test"
+"$tmp/bt-hal-test"

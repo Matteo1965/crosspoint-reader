@@ -9,12 +9,12 @@
 #include "Mp3Stream.h"
 
 // Two joined workers per foreground playback session. The decoder owns the
-// SD file; the feeder alone owns UART/I2S and the amplifier.
+// SD file; the feeder owns I2S and speaker-mode UART, the activity owns Bluetooth UART.
 class MetalioMp3Player {
  public:
   enum class State { Idle, Starting, Playing, Finished, Failed };
   ~MetalioMp3Player();
-  bool start(const std::string& path, uint32_t position = 0, bool startPaused = false);
+  bool start(const std::string& path, uint32_t position = 0, bool startPaused = false, bool bluetooth = false);
   void stop();
   void togglePause();
   void changeVolume(int delta);
@@ -45,6 +45,7 @@ class MetalioMp3Player {
   Mp3Stream::Index index;
   uint32_t indexedModified = 0;
   uint32_t startSeconds = 0;
+  bool bluetoothOutput = false;
   std::atomic<uint32_t> duration{0};
   std::atomic<State> status{State::Idle};
   std::atomic<bool> cancelled{false};

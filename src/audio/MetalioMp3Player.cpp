@@ -17,8 +17,9 @@
 
 MetalioMp3Player::~MetalioMp3Player() { stop(); }
 
-bool MetalioMp3Player::start(const std::string& path, uint32_t position, bool startPaused) {
+bool MetalioMp3Player::start(const std::string& path, uint32_t position, bool startPaused, bool bluetooth) {
   stop();
+  bluetoothOutput = bluetooth;
   if (filePath != path) {
     index.count = 0;
     duration = 0;
@@ -183,7 +184,7 @@ MetalioMp3Player::State MetalioMp3Player::feed() {
   if (cancelled) return State::Idle;
   if (decodeError || head.load() == tail.load()) return State::Failed;
   HalMetalioSpeaker speaker;
-  if (!speaker.begin(cancelled)) return cancelled ? State::Idle : State::Failed;
+  if (!speaker.begin(cancelled, bluetoothOutput)) return cancelled ? State::Idle : State::Failed;
   // Send a quiet frame before enabling the amplifier.
   std::memset(buffers->wide, 0, sizeof(buffers->wide));
   if (speaker.write(buffers->wide, CHUNK_FRAMES) != CHUNK_FRAMES) return State::Failed;
