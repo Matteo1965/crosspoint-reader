@@ -137,7 +137,7 @@ See [Development quick start](#development-quick-start) below.
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-069` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-070` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open a track in the file
 browser. Playback initially uses the built-in speaker. The player displays elapsed
@@ -153,7 +153,8 @@ position, starts the adjacent track at zero in the same folder and preserves
 pause, volume and Bluetooth output; there is no wrap at the folder boundaries.
 The right-side upper/lower keys increase/decrease volume, respectively; larger
 on-screen minus/plus icons provide the same volume controls, with the volume
-percentage between them and Bluetooth in the header. RoundedRaff Home adds
+percentage between them and a double-size Bluetooth icon in the header. RoundedRaff Home uses
+spaced rows of two labels and adds
 Audio and Plug-ins, with a five-percent smaller book cover and a progress bar
 matching its width. Plug-ins opens the network settings if global plugin
 access is disabled. Audio opens the last audiobook paused or the audiobook

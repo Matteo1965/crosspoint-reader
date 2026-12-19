@@ -497,10 +497,17 @@ void HomeActivity::loop() {
   const int coverColumnCount = std::max(1, metrics.homeRecentBooksCount);
   const int recentCount = std::min(static_cast<int>(recentBooks.size()), coverColumnCount);
   const int coverColumnWidth = (content.width - 2 * metrics.contentSidePadding) / coverColumnCount;
+  const int menuTop = metrics.homeTopPadding + metrics.homeCoverTileHeight + metrics.homeMenuTopOffset;
+  int coverTouchBottom = metrics.homeTopPadding + metrics.homeCoverTileHeight;
+#if HU_METALIO_MP3
+  if (SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF) {
+    // The top menu row now starts inside the old, oversized cover hit band.
+    coverTouchBottom = std::min(coverTouchBottom, menuTop + RoundedRaffTheme::homeMenuRowOffset(renderer, 0));
+  }
+#endif
   int touchedBook = -1;
   const auto coverTouch = mappedInput.colTouch(touchedBook, content.x + metrics.contentSidePadding, coverColumnWidth,
-                                               recentCount, metrics.homeTopPadding,
-                                               metrics.homeTopPadding + metrics.homeCoverTileHeight, coverColumnWidth);
+                                               recentCount, metrics.homeTopPadding, coverTouchBottom, coverColumnWidth);
   if (coverTouch != MappedInputManager::RowTouch::None) {
     if (coverTouch == MappedInputManager::RowTouch::Down) {
       if (selectorIndex != touchedBook) {
@@ -515,7 +522,6 @@ void HomeActivity::loop() {
     return;
   }
 
-  const int menuTop = metrics.homeTopPadding + metrics.homeCoverTileHeight + metrics.homeMenuTopOffset;
   if (SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF) {
     int x = -1, y = -1;
     const bool down = mappedInput.wasScreenTouchDown(x, y);
@@ -523,14 +529,16 @@ void HomeActivity::loop() {
     constexpr int inset = 72;
 #if HU_METALIO_MP3
     const int cellHeight = RoundedRaffTheme::homeMenuCellHeight(renderer);
+    const int upper = RoundedRaffTheme::homeMenuRowOffset(renderer, 0);
     const int middle = RoundedRaffTheme::homeMenuRowOffset(renderer, 1);
     const int lower = RoundedRaffTheme::homeMenuRowOffset(renderer, 2);
     const int lowerRowTop = menuTop + lower;
     if ((down || tapped) && x >= content.x + inset && x < content.x + content.width - inset &&
-        y >= menuTop && y < lowerRowTop + cellHeight) {
+        y >= menuTop + upper && y < lowerRowTop + cellHeight) {
       const int col = x < content.x + content.width / 2 ? 0 : 1;
+      // Split between the actual row centers, including the negative top offset.
       const int offset = y - menuTop - cellHeight / 2;
-      const int row = offset < middle / 2 ? 0 : offset < (middle + lower) / 2 ? 1 : 2;
+      const int row = offset < (upper + middle) / 2 ? 0 : offset < (middle + lower) / 2 ? 1 : 2;
 #else
     constexpr int rowGap = 16;
     constexpr int lowerRowLift = 20;

@@ -190,9 +190,11 @@ int RoundedRaffTheme::homeMenuCellHeight(const GfxRenderer& renderer) {
 }
 
 int RoundedRaffTheme::homeMenuRowOffset(const GfxRenderer& renderer, int row) {
-  // Retain the former top row, move the bottom row ten physical pixels down.
-  const int span = homeMenuCellHeight(renderer) - 4 + static_cast<int>(std::lround(10.0f / renderer.uiScale()));
-  return row * span / 2;
+  // Start with the 069 row positions, then apply physical-pixel adjustments.
+  const float scale = renderer.uiScale();
+  const int span = homeMenuCellHeight(renderer) - 4 + static_cast<int>(std::lround(10.0f / scale));
+  const int shiftPx = row == 0 ? -40 : row == 1 ? -10 : 20;
+  return row * span / 2 + static_cast<int>(std::lround(shiftPx / scale));
 }
 #endif
 
