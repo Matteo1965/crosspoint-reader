@@ -15,8 +15,8 @@ namespace {
 constexpr char SOURCE_PATH[] = "/.crosspoint/audio/.mp3-player-cover-source.tmp";
 constexpr size_t CHUNK = 4096;
 constexpr size_t MAX_PROBE = 128 * 1024;
-constexpr int ARTWORK_MAX_WIDTH = 300;
-constexpr int ARTWORK_MAX_HEIGHT = 360;
+constexpr int ARTWORK_MAX_WIDTH = 440;
+constexpr int ARTWORK_MAX_HEIGHT = 560;
 using Mp3Metadata::ImageFormat;
 
 void removeIfPresent(const char* path) {
@@ -75,6 +75,15 @@ bool convertCover(const std::string& path, uint8_t* buffer) {
   const bool converted = format == ImageFormat::Jpeg
       ? JpegToBmpConverter::jpegFileTo1BitBmpStreamWithSize(image, bmp, width, height)
       : PngToBmpConverter::pngFileTo1BitBmpStreamWithSize(image, bmp, width, height);
+  // Keep the 1-bit preview as fallback and append its native grayscale twin,
+  // the same on-disk format used by the EPUB cover renderer.
+  if (converted && image.seek64(0)) {
+    if (format == ImageFormat::Jpeg) {
+      JpegToBmpConverter::jpegFileToGray8BmpStreamWithSize(image, bmp, width, height);
+    } else {
+      PngToBmpConverter::pngFileToGray8BmpStreamWithSize(image, bmp, width, height);
+    }
+  }
   const bool closed = bmp.close();
   if (converted && closed) return true;
   removeIfPresent(Mp3Artwork::CACHE_PATH);

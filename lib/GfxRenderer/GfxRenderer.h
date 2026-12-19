@@ -589,8 +589,10 @@ class GfxRenderer {
   // 8-bit gray copy stored after it. False, with nothing shown, when there is
   // neither or the panel takes no 16-level image; the bitmap's read position
   // is then undefined (rewindToData() before drawing it another way).
+  // composeUi keeps the already drawn UI (including its glyph coverage) around
+  // the picture. fast is for subsequent native frames of the same activity.
   bool displayGray16Bitmap(const Bitmap& bitmap, int x, int y, int maxWidth, int maxHeight, float cropX = 0,
-                           float cropY = 0) const;
+                           float cropY = 0, bool composeUi = false, bool fast = false) const;
 #else
   static bool isGrayFrame() { return false; }
 #endif

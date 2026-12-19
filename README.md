@@ -137,17 +137,23 @@ See [Development quick start](#development-quick-start) below.
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-063` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-064` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open a track in the file
 browser. Playback uses the built-in speaker. The player displays elapsed
 and total time, a progress bar, play/pause, ±30-second seek and volume.
-When present, ID3 album, artist and track title appear above the controls.
+The album or track title and artist appear in bold above the cover, with
+the chapter title below when an album is present.
 Embedded JPEG/PNG artwork takes priority (front art preferred), with
 `cover.jpg`, `cover.jpeg` or `cover.png` in the same folder as fallback.
-The existing image converters create a bounded, dithered 1-bit grayscale
-preview on SD before playback starts; repaints read it without re-decoding
-the compressed image. If no artwork can be loaded or converted, playback
+The existing image converters create a bounded 440 x 560 (maximum)
+thumbnail on SD before playback starts, with a 1-bit fallback and, when
+conversion succeeds, an appended 8-bit grayscale copy. Metalio displays the
+artwork with its native 16-level image waveform where available, composited
+with the playback controls; other UI screens keep
+their existing refresh mode. Repaints read the thumbnail without re-decoding
+the compressed image. If the native image cannot be shown, the fallback preview
+remains visible. If no artwork can be loaded or converted, playback
 proceeds without a cover.
 ID3v2.2/2.3/2.4 plain frames are supported; compressed, encrypted and
 unsynchronised frames are skipped. Art is limited to 2 MiB compressed and

@@ -951,15 +951,17 @@ bool GfxRenderer::displayGrayFrame(const HalDisplay::RefreshMode refreshMode) co
 }
 
 bool GfxRenderer::displayGray16Bitmap(const Bitmap& bitmap, int x, int y, int maxWidth, int maxHeight,
-                                      const float cropX, const float cropY) const {
+                                      const float cropX, const float cropY, const bool composeUi,
+                                      const bool fast) const {
   if (uiScaleActive_) {
     const PhysicalScope off(*this);
     spRect(x, y, maxWidth, maxHeight);
     if (std::abs(maxWidth - bitmap.getWidth()) <= 1) maxWidth = bitmap.getWidth();
     if (std::abs(maxHeight - bitmap.getHeight()) <= 1) maxHeight = bitmap.getHeight();
-    return displayGray16Bitmap(bitmap, x, y, maxWidth, maxHeight, cropX, cropY);
+    return displayGray16Bitmap(bitmap, x, y, maxWidth, maxHeight, cropX, cropY, composeUi, fast);
   }
-  if (!display.supportsGray16Image() || display.isInverted()) return false;
+  if (!display.supportsGray16Image() || (!composeUi && display.isInverted())) return false;
+  if (composeUi && (!frameBuffer || _stripActive || renderMode != BW)) return false;
 
   // Where the luminance comes from.
   Bitmap copy(bitmap.source(), false, false, bitmap.dataEnd());
@@ -976,7 +978,22 @@ bool GfxRenderer::displayGray16Bitmap(const Bitmap& bitmap, int x, int y, int ma
   if (!grayImage_)
     grayImage_ = static_cast<uint8_t*>(heap_caps_malloc(imageBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   if (!grayImage_) return false;
-  memset(grayImage_, 0, imageBytes);  // white
+  if (composeUi) {
+    // Pack the existing UI into the same reusable 4-bpp native image buffer.
+    // The following image pass replaces only pixels inside the cover.
+    const auto inkAt = [&](int px, int py) -> uint8_t {
+      if (grayFrameActive_) return grayUnder(px, py);
+      return (frameBuffer[py * panelWidthBytes + (px >> 3)] & (0x80 >> (px & 7))) ? 0 : 15;
+    };
+    uint8_t* out = grayImage_;
+    for (int py = 0; py < panelHeight; ++py) {
+      for (int px = 0; px < panelWidth; px += 2) {
+        *out++ = static_cast<uint8_t>((inkAt(px, py) << 4) | inkAt(px + 1, py));
+      }
+    }
+  } else {
+    memset(grayImage_, 0, imageBytes);  // white
+  }
 
   // The placement drawBitmap() uses: crop, fit by scaling down only, offset.
   const int width = gray->getWidth();
@@ -1027,6 +1044,8 @@ bool GfxRenderer::displayGray16Bitmap(const Bitmap& bitmap, int x, int y, int ma
       const int fine = (255 - lum[col]) * 15;  // ink in 255ths of a level
       int ink = fine / 255;
       if ((fine % 255) * 32 > (kBayer[py & 3][px & 3] * 2 + 1) * 255) ++ink;
+      // The panel complements the whole frame in night mode; keep art positive.
+      if (composeUi && display.isInverted()) ink = 15 - ink;
       uint8_t& byte = grayImage_[py * stride + (px >> 1)];
       const int shift = (px & 1) ? 0 : 4;
       byte = static_cast<uint8_t>((byte & ~(0x0F << shift)) | (ink << shift));
@@ -1035,7 +1054,10 @@ bool GfxRenderer::displayGray16Bitmap(const Bitmap& bitmap, int x, int y, int ma
 
   // With the panel's own table for this one frame, then back to the UI's.
   if (grayLevelsApplied_) display.setGray16Levels(nullptr);
-  const bool shown = display.displayGray16Image(grayImage_, false, fadingFix);
+  const bool quick = composeUi &&
+                     applyPromotedRefresh(fast ? HalDisplay::FAST_REFRESH : HalDisplay::HALF_REFRESH) ==
+                         HalDisplay::FAST_REFRESH;
+  const bool shown = display.displayGray16Image(grayImage_, quick, fadingFix);
   if (grayLevelsApplied_) display.setGray16Levels(kGrayUiLevels);
   return shown;
 }

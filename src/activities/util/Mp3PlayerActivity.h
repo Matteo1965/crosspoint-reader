@@ -21,6 +21,8 @@ class Mp3PlayerActivity final : public Activity, private UiAppHost {
   std::string title;
   MetalioMp3Player player;
   Mp3Artwork artwork;
+  freeink::ui::Rect coverRect{};
+  bool nativeCoverShown = false;
   freeink::ui::ButtonProps volumeButton;
   MetalioMp3Player::State previousState = MetalioMp3Player::State::Idle;
   uint32_t previousUpdate = 0;

@@ -26,9 +26,9 @@ Bytes id3(const Bytes& jpeg) {
   append(file, frames);
   return file;
 }
-char cached() {
+std::string cached() {
   std::ifstream in(fake::physical(Mp3Artwork::CACHE_PATH));
-  return static_cast<char>(in.get());
+  return std::string(std::istreambuf_iterator<char>(in), {});
 }
 }
 int main(int argc, char** argv) {
@@ -43,13 +43,18 @@ int main(int argc, char** argv) {
   write("/books/test/cover.png", png);
   Mp3Artwork art;
   art.load(song);
-  assert(art.hasCover() && cached() == 'J' && fake::jpegCalls == 1 && fake::pngCalls == 0);
+  assert(art.hasCover() && cached() == "Jj" && fake::jpegCalls == 1 && fake::pngCalls == 0);
+  assert(fake::grayCalls == 1);
   assert(!Storage.exists("/.crosspoint/audio/.mp3-player-cover-source.tmp"));
+  fake::failGray = true;
+  art.load(song);
+  assert(art.hasCover() && cached() == "J");
+  fake::failGray = false;
   fake::failJpeg = true;
   art.load(song);
-  assert(art.hasCover() && cached() == 'P');
+  assert(art.hasCover() && cached() == "Pp");
   art.load(plain);
-  assert(art.hasCover() && cached() == 'P' && art.tags().picture.format == Mp3Metadata::ImageFormat::None);
+  assert(art.hasCover() && cached() == "Pp" && art.tags().picture.format == Mp3Metadata::ImageFormat::None);
   fake::failAllocation = true;
   art.load(song);
   assert(!art.hasCover() && !Storage.exists(Mp3Artwork::CACHE_PATH));
@@ -63,5 +68,5 @@ int main(int argc, char** argv) {
   art.clear();
   assert(!art.hasCover() && !Storage.exists(Mp3Artwork::CACHE_PATH));
   assert(fake::allocations == 0 && fake::openFiles == 0);
-  std::puts("Artwork: embedded priority, conversion failure/sidecar fallback, allocation failure and cleanup PASS");
+  std::puts("Artwork: embedded priority, native grayscale twin, 1-bit fallback, sidecar fallback, allocation failure and cleanup PASS");
 }

@@ -115,6 +115,7 @@ void Mp3PlayerActivity::advance() {
     path = std::move(next);
     title = path.substr(path.find_last_of('/') + 1);
     artwork.load(path);
+    nativeCoverShown = false;
   }
   savedPosition = Mp3PlaybackStore::loadPosition(path);
   // Sequential listening starts the next chapter at its beginning, not an
@@ -222,46 +223,50 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   style.align = fui::TextAlign::Center;
   style.maxLines = 2;
   const int16_t line = screen.target().lineHeight(style.font);
-  screen.insetContent(fui::Insets{theme.spaceMd, theme.spaceLg, 0, theme.spaceLg});
+  screen.insetContent(fui::Insets{theme.spaceSm, theme.spaceSm, 0, theme.spaceSm});
   const auto& tags = artwork.tags();
   const bool hasAlbum = tags.album[0] != '\0';
   const bool hasArtist = tags.artist[0] != '\0';
   const char* track = tags.title[0] ? tags.title.data() : title.c_str();
-  // Reserve the controls first. On a shorter landscape or large-font layout
-  // the cover shrinks or disappears, rather than covering playback buttons.
   const bool compact = screen.body().height < 320;
-  const int16_t gap = compact ? theme.spaceSm : theme.spaceMd;
+  const int16_t gap = theme.spaceSm;
   const int16_t titleLines = compact ? 1 : 2;
-  const int16_t statusLines = compact ? 1 : 2;
-  const int textLines = titleLines + (hasArtist ? 1 : 0) + (hasAlbum ? 1 : 0) + statusLines + 2;
-  const int controlHeight = textLines * line + 2 * theme.rowHeight + 12 +
-                            (5 + (hasArtist ? 1 : 0) + (hasAlbum ? 1 : 0)) * gap +
-                            2 * theme.spaceSm;
-  const int coverHeight = std::min(340, int(screen.body().height) - controlHeight - gap);
+  style.bold = true;
+  style.maxLines = titleLines;
+  screen.target().text(screen.takeTop(line * titleLines, gap), hasAlbum ? tags.album.data() : track, style);
+  style.maxLines = 1;
+  if (hasArtist) screen.target().text(screen.takeTop(line, gap), tags.artist.data(), style);
+  style.bold = false;
+
+  // Reserve all remaining playback controls before assigning the cover band.
+  // The chapter, status, time, progress, seek and volume remain visible.
+  const int controlHeight = (3 + (hasAlbum ? 1 : 0)) * line + 2 * theme.rowHeight + 12 +
+                            (4 + (hasAlbum ? 1 : 0)) * gap + 2 * theme.spaceSm;
+  const int coverHeight = int(screen.body().height) - controlHeight - gap;
+  coverRect = {};
   if (artwork.hasCover() && coverHeight >= 60) {
     HalFile cover;
     if (Storage.openFileForRead("MP3", Mp3Artwork::CACHE_PATH, cover)) {
       Bitmap bitmap(cover);
       if (bitmap.parseHeaders() == BmpReaderError::Ok && bitmap.is1Bit()) {
-        const auto band = screen.takeTop(static_cast<int16_t>(coverHeight), gap);
         int width = renderer.bitmapWidth(bitmap), height = renderer.bitmapHeight(bitmap);
-        if (width > 0 && height > 0) {
-          const float ratio = std::min({1.0f, float(band.width) / width, float(band.height) / height});
+        if (width > 0 && height > 0 && screen.body().width > 0) {
+          const float ratio = std::min({1.0f, float(screen.body().width) / width, float(coverHeight) / height});
           width = std::max(1, int(width * ratio));
           height = std::max(1, int(height * ratio));
-          renderer.drawBitmap1Bit(bitmap, band.x + (band.width - width) / 2,
-                              band.y + (band.height - height) / 2, width, height);
+          const auto band = screen.takeTop(static_cast<int16_t>(height), gap);
+          coverRect = fui::Rect{static_cast<int16_t>(band.x + (band.width - width) / 2), band.y,
+                                static_cast<int16_t>(width), static_cast<int16_t>(height)};
+          // Also keep the framebuffer preview for fallback and screenshots.
+          if (!renderer.drawBitmap(bitmap, coverRect.x, coverRect.y, coverRect.width, coverRect.height)) {
+            coverRect = {};
+          }
         }
       }
     }
   }
-  style.maxLines = titleLines;
-  screen.target().text(screen.takeTop(line * titleLines, gap), hasAlbum ? tags.album.data() : track, style);
-  style.maxLines = 1;
-  if (hasArtist) screen.target().text(screen.takeTop(line, gap), tags.artist.data(), style);
   if (hasAlbum) screen.target().text(screen.takeTop(line, gap), track, style);
-  style.maxLines = statusLines;
-  screen.target().text(screen.takeTop(line * statusLines, gap), statusLabel, style);
+  screen.target().text(screen.takeTop(line, gap), statusLabel, style);
   style.maxLines = 1;
   const uint32_t sec = player.elapsedSeconds();
   const uint32_t total = player.durationSeconds();
@@ -323,6 +328,21 @@ void Mp3PlayerActivity::render(RenderLock&&) {
       (state == MetalioMp3Player::State::Playing && !player.isPaused() ? tr(STR_MP3_PAUSE) : tr(STR_MP3_PLAY));
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), primaryLabel, "-", "+");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+#if CROSSPOINT_GRAY_UI
+  if (coverRect.width > 0 && coverRect.height > 0) {
+    HalFile cover;
+    if (Storage.openFileForRead("MP3", Mp3Artwork::CACHE_PATH, cover)) {
+      Bitmap bitmap(cover);
+      if (bitmap.parseHeaders() == BmpReaderError::Ok &&
+          renderer.displayGray16Bitmap(bitmap, coverRect.x, coverRect.y, coverRect.width, coverRect.height,
+                                       0, 0, true, nativeCoverShown)) {
+        nativeCoverShown = true;
+        return;
+      }
+    }
+  }
+#endif
+  nativeCoverShown = false;
   renderer.displayBuffer();
 }
 #endif

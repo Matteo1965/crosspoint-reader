@@ -2,13 +2,13 @@
 #include <HalStorage.h>
 #include <cassert>
 namespace fake {
-inline bool failJpeg = false;
-inline unsigned jpegCalls = 0, pngCalls = 0;
+inline bool failJpeg = false, failGray = false;
+inline unsigned jpegCalls = 0, pngCalls = 0, grayCalls = 0;
 inline bool writeCover(HalFile& source, HalFile& out, int width, int height, char type) {
   unsigned char sig[3];
   assert(source.read(sig, sizeof(sig)) == sizeof(sig));
-  assert(width == 240 && height == 360);
-  assert(type == 'J' ? (sig[0] == 0xff && sig[1] == 0xd8) : sig[0] == 137);
+  assert(width == 373 && height == 560);
+  assert((type == 'J' || type == 'j') ? (sig[0] == 0xff && sig[1] == 0xd8) : sig[0] == 137);
   return out.write(&type, 1) == 1;
 }
 }
@@ -18,5 +18,10 @@ class JpegToBmpConverter {
     ++fake::jpegCalls;
     const bool ok = fake::writeCover(source, out, width, height, 'J');
     return ok && !fake::failJpeg;
+  }
+  static bool jpegFileToGray8BmpStreamWithSize(HalFile& source, HalFile& out, int width, int height) {
+    ++fake::grayCalls;
+    if (fake::failGray) return false;
+    return fake::writeCover(source, out, width, height, 'j');
   }
 };
