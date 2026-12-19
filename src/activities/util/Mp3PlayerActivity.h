@@ -3,6 +3,7 @@
 #if HU_METALIO_MP3
 #include "activities/Activity.h"
 #include "audio/MetalioMp3Player.h"
+#include "audio/Mp3Artwork.h"
 #include "components/UiAppHost.h"
 
 class Mp3PlayerActivity final : public Activity, private UiAppHost {
@@ -19,6 +20,7 @@ class Mp3PlayerActivity final : public Activity, private UiAppHost {
   std::string path;
   std::string title;
   MetalioMp3Player player;
+  Mp3Artwork artwork;
   freeink::ui::ButtonProps volumeButton;
   MetalioMp3Player::State previousState = MetalioMp3Player::State::Idle;
   uint32_t previousUpdate = 0;

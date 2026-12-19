@@ -42,3 +42,11 @@ mkdir -p "$tmp/sd"
 g++ -std=c++20 -O2 -Wall -Wextra -Werror -DHU_METALIO_MP3=1 -Isrc/audio -Itest/metalio_audio/stubs \
   src/audio/Mp3PlaybackStore.cpp "$tmp/FsHelpersForTest.cpp" test/metalio_audio/PlaybackStoreTest.cpp -o "$tmp/store-test"
 "$tmp/store-test" "$tmp/sd"
+
+g++ -std=c++20 -O2 -Wall -Wextra -Werror -DMETALIO_AUDIO_HOST=1 -Isrc/audio \
+  src/audio/Mp3Metadata.cpp test/metalio_audio/Mp3MetadataTest.cpp -o "$tmp/metadata-test"
+"$tmp/metadata-test"
+
+g++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread -DHU_METALIO_MP3=1 -Isrc/audio -Itest/metalio_audio/stubs \
+  src/audio/Mp3Metadata.cpp src/audio/Mp3Artwork.cpp test/metalio_audio/Mp3ArtworkTest.cpp -o "$tmp/artwork-test"
+"$tmp/artwork-test" "$tmp/sd"

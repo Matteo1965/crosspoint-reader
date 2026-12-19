@@ -112,7 +112,9 @@ jobs:
               assert used < base, 'Size-optimized build did not reduce flash'
           report['mp3_061_flash_bytes'] = 5631076
           report['delta_vs_061_flash_bytes'] = used - 5631076
-          if os.environ['HU_BUILD_VERSION'] in ('HU-METALIO-PLUS-061', 'HU-METALIO-PLUS-062'):
+          report['mp3_062_flash_bytes'] = 5637192
+          report['delta_vs_062_flash_bytes'] = used - 5637192
+          if os.environ['HU_BUILD_VERSION'] in ('HU-METALIO-PLUS-061', 'HU-METALIO-PLUS-062', 'HU-METALIO-PLUS-063'):
               assert capacity == 6553600, 'Unexpected partition size change'
               assert capacity - used >= 256 * 1024, 'MP3 build leaves less than 256 KiB free'
           Path('linker-report/comparison.json').write_text(json.dumps(report, indent=2) + '\n')

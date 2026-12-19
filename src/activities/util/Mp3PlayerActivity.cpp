@@ -1,6 +1,8 @@
 #if HU_METALIO_MP3
 #include "Mp3PlayerActivity.h"
 
+#include <Bitmap.h>
+#include <HalStorage.h>
 #include <I18n.h>
 
 #include <algorithm>
@@ -36,6 +38,10 @@ void Mp3PlayerActivity::onEnter() {
   app.setScreen(&Mp3PlayerActivity::screenEntry, this);
   player.setVolume(Mp3PlaybackStore::loadVolume());
   savedPosition = Mp3PlaybackStore::loadPosition(path);
+  {
+    RenderLock lock;
+    artwork.load(path);
+  }
   startTrack(savedPosition);
   requestUpdate();
 }
@@ -43,10 +49,14 @@ void Mp3PlayerActivity::onEnter() {
 void Mp3PlayerActivity::onExit() {
   closeRouting();
   stopAndSave();
+  artwork.clear();
   Activity::onExit();
 }
 
-void Mp3PlayerActivity::prepareForSleep() { stopAndSave(); }
+void Mp3PlayerActivity::prepareForSleep() {
+  stopAndSave();
+  artwork.clear();
+}
 
 void Mp3PlayerActivity::startTrack(uint32_t position, bool paused) {
   playbackObserved = false;
@@ -104,6 +114,7 @@ void Mp3PlayerActivity::advance() {
     RenderLock lock;
     path = std::move(next);
     title = path.substr(path.find_last_of('/') + 1);
+    artwork.load(path);
   }
   savedPosition = Mp3PlaybackStore::loadPosition(path);
   // Sequential listening starts the next chapter at its beginning, not an
@@ -212,8 +223,46 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   style.maxLines = 2;
   const int16_t line = screen.target().lineHeight(style.font);
   screen.insetContent(fui::Insets{theme.spaceMd, theme.spaceLg, 0, theme.spaceLg});
-  screen.target().text(screen.takeTop(line * 2, theme.spaceMd), title.c_str(), style);
-  screen.target().text(screen.takeTop(line * 2, theme.spaceMd), statusLabel, style);
+  const auto& tags = artwork.tags();
+  const bool hasAlbum = tags.album[0] != '\0';
+  const bool hasArtist = tags.artist[0] != '\0';
+  const char* track = tags.title[0] ? tags.title.data() : title.c_str();
+  // Reserve the controls first. On a shorter landscape or large-font layout
+  // the cover shrinks or disappears, rather than covering playback buttons.
+  const bool compact = screen.body().height < 320;
+  const int16_t gap = compact ? theme.spaceSm : theme.spaceMd;
+  const int16_t titleLines = compact ? 1 : 2;
+  const int16_t statusLines = compact ? 1 : 2;
+  const int textLines = titleLines + (hasArtist ? 1 : 0) + (hasAlbum ? 1 : 0) + statusLines + 2;
+  const int controlHeight = textLines * line + 2 * theme.rowHeight + 12 +
+                            (5 + (hasArtist ? 1 : 0) + (hasAlbum ? 1 : 0)) * gap +
+                            2 * theme.spaceSm;
+  const int coverHeight = std::min(340, int(screen.body().height) - controlHeight - gap);
+  if (artwork.hasCover() && coverHeight >= 60) {
+    HalFile cover;
+    if (Storage.openFileForRead("MP3", Mp3Artwork::CACHE_PATH, cover)) {
+      Bitmap bitmap(cover);
+      if (bitmap.parseHeaders() == BmpReaderError::Ok && bitmap.is1Bit()) {
+        const auto band = screen.takeTop(static_cast<int16_t>(coverHeight), gap);
+        int width = renderer.bitmapWidth(bitmap), height = renderer.bitmapHeight(bitmap);
+        if (width > 0 && height > 0) {
+          const float ratio = std::min({1.0f, float(band.width) / width, float(band.height) / height});
+          width = std::max(1, int(width * ratio));
+          height = std::max(1, int(height * ratio));
+          renderer.drawBitmap1Bit(bitmap, band.x + (band.width - width) / 2,
+                              band.y + (band.height - height) / 2, width, height);
+        }
+      }
+    }
+  }
+  style.maxLines = titleLines;
+  screen.target().text(screen.takeTop(line * titleLines, gap), hasAlbum ? tags.album.data() : track, style);
+  style.maxLines = 1;
+  if (hasArtist) screen.target().text(screen.takeTop(line, gap), tags.artist.data(), style);
+  if (hasAlbum) screen.target().text(screen.takeTop(line, gap), track, style);
+  style.maxLines = statusLines;
+  screen.target().text(screen.takeTop(line * statusLines, gap), statusLabel, style);
+  style.maxLines = 1;
   const uint32_t sec = player.elapsedSeconds();
   const uint32_t total = player.durationSeconds();
   char time[64], elapsed[24], duration[24];
@@ -225,28 +274,32 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   if (total) format(duration, sizeof(duration), total);
   else snprintf(duration, sizeof(duration), "--:--:--");
   snprintf(time, sizeof(time), "%s / %s", elapsed, duration);
-  screen.target().text(screen.takeTop(line, theme.spaceMd), time, style);
+  screen.target().text(screen.takeTop(line, gap), time, style);
   fui::ProgressBarProps progress;
   progress.value = static_cast<int32_t>(sec);
   progress.max = static_cast<int32_t>(total);
   progress.border = fui::Paint::solid(fui::Color::Black);
   progress.borderWidth = 1;
-  fui::progressBar(screen.frame(), screen.takeTop(12, theme.spaceMd), progress);
-  screen.button(primaryLabel, PLAY_PAUSE, 0,
-                state == MetalioMp3Player::State::Starting ? fui::StateDisabled : fui::StateNormal);
-
-  const auto seekBand = screen.takeTop(theme.rowHeight, theme.spaceMd);
-  const int16_t seekHalf = (seekBand.width - theme.spaceSm) / 2;
+  fui::progressBar(screen.frame(), screen.takeTop(12, gap), progress);
+  const auto seekBand = screen.takeTop(theme.rowHeight, gap);
+  const int16_t side = (seekBand.width - 2 * theme.spaceSm) / 4;
+  const int16_t center = seekBand.width - 2 * (side + theme.spaceSm);
   fui::ButtonProps seekButton;
   seekButton.label = "-30 s";
   seekButton.action = SEEK;
   seekButton.value = -30;
   seekButton.enabled = state == MetalioMp3Player::State::Playing;
-  screen.button(seekButton, fui::Rect{seekBand.x, seekBand.y, seekHalf, seekBand.height});
+  screen.button(seekButton, fui::Rect{seekBand.x, seekBand.y, side, seekBand.height});
+  fui::ButtonProps playButton;
+  playButton.label = primaryLabel;
+  playButton.action = PLAY_PAUSE;
+  playButton.enabled = state != MetalioMp3Player::State::Starting;
+  screen.button(playButton, fui::Rect{static_cast<int16_t>(seekBand.x + side + theme.spaceSm),
+                                     seekBand.y, center, seekBand.height});
   seekButton.label = "+30 s";
   seekButton.value = 30;
-  screen.button(seekButton, fui::Rect{static_cast<int16_t>(seekBand.x + seekHalf + theme.spaceSm),
-                                     seekBand.y, seekHalf, seekBand.height});
+  screen.button(seekButton, fui::Rect{static_cast<int16_t>(seekBand.x + seekBand.width - side),
+                                     seekBand.y, side, seekBand.height});
 
   char volumeText[64];
   snprintf(volumeText, sizeof(volumeText), "%s: %u%%", tr(STR_MP3_VOLUME), static_cast<unsigned>(player.volume()));
