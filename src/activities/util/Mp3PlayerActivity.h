@@ -10,7 +10,8 @@
 
 class Mp3PlayerActivity final : public Activity, private UiAppHost {
  public:
-  Mp3PlayerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string path);
+  Mp3PlayerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string path,
+                    bool resumePaused = false, bool preferBluetooth = false);
   void onEnter() override;
   void onExit() override;
   void prepareForSleep() override;
@@ -26,6 +27,9 @@ class Mp3PlayerActivity final : public Activity, private UiAppHost {
   HalMetalioBluetooth bluetooth;
   MetalioMp3Player player;
   Mp3Artwork artwork;
+  bool resumePaused = false;
+  bool preferBluetooth = false;
+  bool sleeping = false;
   bool bluetoothPanel = false;
   bool bluetoothOutput = false;
   uint32_t outputPosition = 0;

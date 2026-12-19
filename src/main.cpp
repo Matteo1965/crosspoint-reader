@@ -51,6 +51,9 @@
 #include "WifiCredentialStore.h"
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
+#if HU_METALIO_MP3
+#include "audio/Mp3PlaybackStore.h"
+#endif
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
 #include "components/icons/hiResIcons.h"
@@ -1013,6 +1016,16 @@ void setup() {
   // Output polarity is resolved per render by ActivityManager (night mode
   // inverts only the reading surfaces), so nothing to restore here.
 
+#if HU_METALIO_MP3
+  const bool skipAudioResume = recoveryFirmwareMode || rebootedFromPanic || resume == BootResume::Silent ||
+                               (isSleepWake && APP_STATE.lastSleepFromReader) ||
+                               mappedInputManager.isPressed(MappedInputManager::Button::Back);
+  if (skipAudioResume) {
+    const auto last = Mp3PlaybackStore::loadLastTrack();
+    if (last.active) Mp3PlaybackStore::saveLastTrack(last.path, false, last.bluetooth);
+  }
+#endif
+
   if (recoveryFirmwareMode) {
     // Skip normal home/reader routing: jump straight into the SD firmware picker.
     activityManager.replaceActivity(
@@ -1035,6 +1048,10 @@ void setup() {
     // through to the sleep-wake "resume reader" logic, which fires on stale
     // openEpubPath + lastSleepFromReader from a prior session.
     activityManager.goHome();
+#if HU_METALIO_MP3
+  } else if (!skipAudioResume && activityManager.goToAudio(true)) {
+    // Restore the foreground audiobook, paused and at its saved checkpoint.
+#endif
   } else if (APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
              mappedInputManager.isPressed(MappedInputManager::Button::Back) || APP_STATE.readerActivityLoadCount > 0) {
     // Boot to home screen if no book is open, last sleep was not from reader, back button is held, or reader activity

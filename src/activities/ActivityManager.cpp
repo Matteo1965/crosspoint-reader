@@ -35,6 +35,10 @@
 #include "util/BmpViewerActivity.h"
 #include "util/FrontlightPanelActivity.h"
 #include "util/FullScreenMessageActivity.h"
+#if HU_METALIO_MP3
+#include "audio/Mp3PlaybackStore.h"
+#include "util/Mp3PlayerActivity.h"
+#endif
 
 static portMUX_TYPE activityManagerSpinlock = portMUX_INITIALIZER_UNLOCKED;
 
@@ -323,6 +327,25 @@ void ActivityManager::goToSettings(const SettingsSection openSection) {
 void ActivityManager::goToFileBrowser(std::string path) {
   replaceActivity(std::make_unique<FileBrowserActivity>(renderer, mappedInput, std::move(path)));
 }
+
+#if HU_METALIO_MP3
+bool ActivityManager::goToAudio(bool resumeOnly) {
+  auto last = Mp3PlaybackStore::loadLastTrack();
+  if (last.path.empty() || (resumeOnly && !last.active)) {
+    if (!resumeOnly) goToFileBrowser("/audiobooks");
+    return false;
+  }
+  // Disarm before allocating/opening so a failed boot cannot loop.
+  if (resumeOnly && !Mp3PlaybackStore::saveLastTrack(last.path, false, last.bluetooth)) return false;
+  auto activity = makeUniqueNoThrow<Mp3PlayerActivity>(renderer, mappedInput, std::move(last.path), true, last.bluetooth);
+  if (!activity) {
+    if (!resumeOnly) goToFileBrowser("/audiobooks");
+    return false;
+  }
+  replaceActivity(std::move(activity));
+  return true;
+}
+#endif
 
 void ActivityManager::goToLibrary() {
   auto activity = makeUniqueNoThrow<LibraryListActivity>(renderer, mappedInput);

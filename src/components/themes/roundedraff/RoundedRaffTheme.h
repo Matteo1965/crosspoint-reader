@@ -46,7 +46,11 @@ constexpr ThemeMetrics values = {.batteryWidth = 15,
                                  // Smaller cover tile so the home menu sits higher (fits 5 items
                                  // without overlap); shrunk by the homeTopPadding growth above so
                                  // the menu keeps its position.
+#if HU_METALIO_MP3
+                                 .homeCoverHeight = 466,
+#else
                                  .homeCoverHeight = 490,
+#endif
                                  .homeCoverTileHeight = 535,
                                  .homeRecentBooksCount = 1,
                                  .homeContinueReadingInMenu = false,
@@ -91,6 +95,10 @@ constexpr ThemeMetrics values = {.batteryWidth = 15,
 
 class RoundedRaffTheme : public BaseTheme {
  public:
+#if HU_METALIO_MP3
+  static int homeMenuCellHeight(const GfxRenderer& renderer);
+  static int homeMenuRowOffset(const GfxRenderer& renderer, int row);
+#endif
   void drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle = nullptr,
                   bool backButton = true) const override;
   void drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,

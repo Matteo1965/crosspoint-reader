@@ -26,9 +26,21 @@ int main(int argc, char** argv) {
   const std::string other = "/audiobooks/single.mp3";
   std::ofstream(fake::physical(other)) << "another book";
   assert(previousTrack(other).empty() && nextTrack(other).empty());
+  assert(loadLastTrack().path.empty());
+  assert(saveLastTrack(b, true, true));
+  auto last = loadLastTrack();
+  assert(last.path == b && last.active && last.bluetooth);
+  fake::failReplace = true;
+  assert(!saveLastTrack(b, false, false) && loadLastTrack().active && loadLastTrack().bluetooth);
+  fake::failReplace = false;
+  assert(saveLastTrack(b, false, true));
+  last = loadLastTrack();
+  assert(last.path == b && !last.active && last.bluetooth);
+  assert(!saveLastTrack("/audiobooks/Book/3.txt", true, false));
+  assert(saveLastTrack(a, true, false));
   assert(savePosition(b, 0) && loadPosition(b) == 0);
   std::ofstream(fake::physical(a), std::ios::app) << "changed";
-  assert(loadPosition(a) == 0);
+  assert(loadPosition(a) == 0 && loadLastTrack().path.empty());
   assert(fake::openFiles == 0);
-  std::puts("SD playback store: per-track resume, file identity, volume, write failure, natural previous/next and directory boundaries PASS");
+  std::puts("SD playback store: per-track resume, file identity, volume, write failure, natural previous/next, directory boundaries, last-track resume and identity PASS");
 }

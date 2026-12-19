@@ -6,6 +6,7 @@
 #include <I18n.h>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -82,7 +83,8 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
   const int tileHeight = rect.height;
   const int tileY = rect.y;
   const bool hasContinueReading = !recentBooks.empty();
-  coverWidth = std::min(tileWidth, RoundedRaffMetrics::values.homeCoverHeight * 2 / 3);
+  if (!coverRendered || !hasContinueReading)
+    coverWidth = std::min(tileWidth, RoundedRaffMetrics::values.homeCoverHeight * 2 / 3);
   // Reserve the bottom of the tile for reading progress, not vertical cover centering.
   const int imgY = tileY + 8;
   const int tileX = rect.x + RoundedRaffMetrics::values.contentSidePadding;
@@ -119,6 +121,8 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
             hasCover = false;
           }
           file.close();
+        } else {
+          hasCover = false;
         }
       }
 
@@ -152,9 +156,14 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
 
     // Book progress sits below the cover, separate from the cached cover image.
     // Unknown progress stays an empty track; it never triggers EPUB pagination.
+#if HU_METALIO_MP3
+    const int progressWidth = coverWidth;
+    const int progressX = tileX + (tileWidth - coverWidth) / 2;
+#else
     const int progressInset = roundedRaffHomeMenuInset(rect.width, coverWidth);
     const int progressX = rect.x + progressInset;
     const int progressWidth = rect.width - 2 * progressInset;
+#endif
     const int progressY = imgY + RoundedRaffMetrics::values.homeCoverHeight + 20;
     if (progressWidth > 0 && progressY + 8 < tileY + tileHeight) {
       renderer.fillRect(progressX, progressY, progressWidth, 6, false);
@@ -175,25 +184,50 @@ int RoundedRaffTheme::getMenuRowHeight(const GfxRenderer& renderer) const {
   return renderer.getLineHeight(kTitleFontId) + 20;  // 10px top + 10px bottom
 }
 
+#if HU_METALIO_MP3
+int RoundedRaffTheme::homeMenuCellHeight(const GfxRenderer& renderer) {
+  return std::max(44, renderer.getLineHeight(kTitleFontId) + 28);
+}
+
+int RoundedRaffTheme::homeMenuRowOffset(const GfxRenderer& renderer, int row) {
+  // Retain the former top row, move the bottom row ten physical pixels down.
+  const int span = homeMenuCellHeight(renderer) - 4 + static_cast<int>(std::lround(10.0f / renderer.uiScale()));
+  return row * span / 2;
+}
+#endif
+
 void RoundedRaffTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount, int selectedIndex,
                                       const std::function<std::string(int index)>& buttonLabel,
                                       const std::function<UIIcon(int index)>& rowIcon) const {
   (void)rowIcon;
-  // RoundedRaff Home: 2 x 2 grid with edge-aligned black labels.
+  // RoundedRaff Home: edge-aligned two-column labels.
   // Selection is navigable but has no visual highlight.
-  if (buttonCount == 4 &&
+#if HU_METALIO_MP3
+  constexpr int homeButtons = 6;
+#else
+  constexpr int homeButtons = 4;
+#endif
+  if (buttonCount == homeButtons &&
       rect.y == RoundedRaffMetrics::values.homeTopPadding +
                     RoundedRaffMetrics::values.homeCoverTileHeight +
                     RoundedRaffMetrics::values.homeMenuTopOffset) {
     // Match the visible book cover edges, not the gray/white outer tile.
+#if HU_METALIO_MP3
+    const int formerCoverWidth = std::min(rect.width - 2 * RoundedRaffMetrics::values.contentSidePadding,
+                                          (coverWidth * 490 + 233) / 466);
+    const int menuInset = roundedRaffHomeMenuInset(rect.width, formerCoverWidth);
+#else
     const int menuInset = roundedRaffHomeMenuInset(rect.width, coverWidth);
+#endif
+#if !HU_METALIO_MP3
     constexpr int rowGap = 16;
+#endif
     // The full half-width is available to each edge-aligned menu label.
     // Avoid truncating 'Beállítások' merely because the pill-button padding
     // from the previous layout was still being subtracted.
     const int maxLabelWidth = std::max(1, rect.width / 2 - menuInset - 4);
     const int rowHeight = std::max(44, getMenuRowHeight(renderer) + 8);
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < homeButtons; ++i) {
       const std::string label = buttonLabel(i);
       const int labelFont = renderer.getTextWidth(kTitleFontId, label.c_str(), EpdFontFamily::BOLD)
                                <= maxLabelWidth ? kTitleFontId : UI_10_FONT_ID;
@@ -205,8 +239,12 @@ void RoundedRaffTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int butt
       const int textX = right
           ? rect.x + rect.width - menuInset - textWidth
           : rect.x + menuInset;
-      // Raise only the lower menu row by 20px; the upper row stays put.
+#if HU_METALIO_MP3
+      const int y = rect.y + homeMenuRowOffset(renderer, i / 2);
+#else
+      // Keep the original two-row layout on other targets.
       const int y = rect.y + (i / 2) * (rowHeight + rowGap - 20);
+#endif
       const int textY = y + (rowHeight - fontHeight) / 2;
       renderer.drawText(labelFont, textX, textY, line.c_str(), true,
                         EpdFontFamily::BOLD);

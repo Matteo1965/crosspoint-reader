@@ -25,12 +25,28 @@
 #include "OpdsServerStore.h"
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
+#if HU_METALIO_MP3
+#include "components/themes/roundedraff/RoundedRaffTheme.h"
+#endif
 #include "fontIds.h"
 #include "util/BookProgress.h"
 
+namespace {
+#if HU_METALIO_MP3
+constexpr HomeMenuItem roundedMenu[] = {HomeMenuItem::LIBRARY, HomeMenuItem::FILE_BROWSER,
+                                       HomeMenuItem::AUDIO, HomeMenuItem::PLUGINS,
+                                       HomeMenuItem::FILE_TRANSFER, HomeMenuItem::SETTINGS_MENU};
+constexpr int roundedMenuCount = 6;
+#else
+constexpr HomeMenuItem roundedMenu[] = {HomeMenuItem::LIBRARY, HomeMenuItem::FILE_BROWSER,
+                                       HomeMenuItem::FILE_TRANSFER, HomeMenuItem::SETTINGS_MENU};
+constexpr int roundedMenuCount = 4;
+#endif
+}  // namespace
+
 int HomeActivity::getMenuItemCount() const {
   if (SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF && !coverGridUi)
-    return 4 + std::min<size_t>(recentBooks.size(), 1);
+    return roundedMenuCount + std::min<size_t>(recentBooks.size(), 1);
   int count = 4;  // File Browser, Library, File transfer, Settings
   if (!recentBooks.empty()) {
     count += recentBooks.size();
@@ -297,12 +313,8 @@ void HomeActivity::onEnter() {
   const auto base = static_cast<int>(recentBooks.size());
   if (SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF && !coverGridUi) {
     int selected = 0;
-    switch (initialMenuItem) {
-      case HomeMenuItem::LIBRARY: selected = 1; break;
-      case HomeMenuItem::FILE_BROWSER: selected = 2; break;
-      case HomeMenuItem::FILE_TRANSFER: selected = 3; break;
-      case HomeMenuItem::SETTINGS_MENU: selected = 4; break;
-      default: break;
+    for (int i = 0; i < roundedMenuCount; ++i) {
+      if (initialMenuItem == roundedMenu[i]) selected = i + 1;
     }
     selectorIndex = recentBooks.empty() ? std::max(0, selected - 1) : selected;
   } else {
@@ -371,10 +383,7 @@ void HomeActivity::loop() {
     const int menuIndex = selectorIndex - static_cast<int>(recentBooks.size());
     const bool roundedRaffHome = SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF && !coverGridUi;
     const HomeMenuItem destination = roundedRaffHome ?
-        (menuIndex == 0 ? HomeMenuItem::LIBRARY :
-         menuIndex == 1 ? HomeMenuItem::FILE_BROWSER :
-         menuIndex == 2 ? HomeMenuItem::FILE_TRANSFER :
-         menuIndex == 3 ? HomeMenuItem::SETTINGS_MENU : HomeMenuItem::NONE)
+        (menuIndex >= 0 && menuIndex < roundedMenuCount ? roundedMenu[menuIndex] : HomeMenuItem::NONE)
         : indexToMenuItem(menuIndex, slotItem());
     switch (destination) {
       case HomeMenuItem::FILE_BROWSER:
@@ -383,6 +392,11 @@ void HomeActivity::loop() {
       case HomeMenuItem::LIBRARY:
         onLibraryOpen();
         break;
+#if HU_METALIO_MP3
+      case HomeMenuItem::AUDIO:
+        activityManager.goToAudio();
+        break;
+#endif
       case HomeMenuItem::PLUGINS:
         onPluginsOpen();
         break;
@@ -507,6 +521,17 @@ void HomeActivity::loop() {
     const bool down = mappedInput.wasScreenTouchDown(x, y);
     const bool tapped = !down && mappedInput.wasScreenTapped(x, y);
     constexpr int inset = 72;
+#if HU_METALIO_MP3
+    const int cellHeight = RoundedRaffTheme::homeMenuCellHeight(renderer);
+    const int middle = RoundedRaffTheme::homeMenuRowOffset(renderer, 1);
+    const int lower = RoundedRaffTheme::homeMenuRowOffset(renderer, 2);
+    const int lowerRowTop = menuTop + lower;
+    if ((down || tapped) && x >= content.x + inset && x < content.x + content.width - inset &&
+        y >= menuTop && y < lowerRowTop + cellHeight) {
+      const int col = x < content.x + content.width / 2 ? 0 : 1;
+      const int offset = y - menuTop - cellHeight / 2;
+      const int row = offset < middle / 2 ? 0 : offset < (middle + lower) / 2 ? 1 : 2;
+#else
     constexpr int rowGap = 16;
     constexpr int lowerRowLift = 20;
     const int cellHeight = std::max(44, GUI.getMenuRowHeight(renderer) + 8);
@@ -515,9 +540,9 @@ void HomeActivity::loop() {
         x < content.x + content.width - inset &&
         y >= menuTop && y < lowerRowTop + cellHeight) {
       const int col = x < content.x + content.width / 2 ? 0 : 1;
-      // Split overlapping row hitboxes halfway between their origins.
       const int row = y < menuTop + (cellHeight + rowGap - lowerRowLift) / 2 +
                                       cellHeight / 2 ? 0 : 1;
+#endif
       const int target = static_cast<int>(recentBooks.size()) + 2 * row + col;
       if (target >= 0 && target < menuCount) {
         if (selectorIndex != target) { selectorIndex = target; requestUpdate(); }
@@ -641,7 +666,7 @@ void HomeActivity::render(RenderLock&&) {
                           recentBooks, selectorIndex, coverRendered, coverBufferStored, bufferRestored,
                           std::bind(&HomeActivity::storeCoverBuffer, this), continueReadingProgress);
 
-  // RoundedRaff retains the four primary X4 home actions only.
+  // RoundedRaff uses its dedicated edge-aligned menu grid.
   const bool roundedRaffHome = SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF;
   std::vector<const char*> menuItems = roundedRaffHome ?
       std::vector<const char*>{tr(STR_LIBRARY), tr(STR_BROWSE_FILES),
@@ -651,6 +676,12 @@ void HomeActivity::render(RenderLock&&) {
   std::vector<UIIcon> menuIcons = roundedRaffHome ?
       std::vector<UIIcon>{Library, Folder, Transfer, Settings} :
       std::vector<UIIcon>{Folder, Library, Transfer, Settings};
+#if HU_METALIO_MP3
+  if (roundedRaffHome) {
+    menuItems.insert(menuItems.begin() + 2, {tr(STR_MP3_HOME_AUDIO), tr(STR_MP3_HOME_PLUGINS)});
+    menuIcons.insert(menuIcons.begin() + 2, {Book, Plugins});
+  }
+#endif
   if (!roundedRaffHome && slotItem() != HomeMenuItem::NONE) {
     menuItems.insert(menuItems.begin() + 2, hasPlugins ? tr(STR_PLUGINS) : tr(STR_OPDS_BROWSER));
     menuIcons.insert(menuIcons.begin() + 2, hasPlugins ? Plugins : Book);
@@ -699,4 +730,11 @@ void HomeActivity::onFileTransferOpen() { activityManager.goToFileTransfer(); }
 
 void HomeActivity::onOpdsBrowserOpen() { activityManager.goToBrowser(); }
 
-void HomeActivity::onPluginsOpen() { activityManager.goToPlugins(); }
+void HomeActivity::onPluginsOpen() {
+  // The permanent RoundedRaff shortcut must not bypass global plugin opt-in.
+  if (!SETTINGS.pluginsEnabled) {
+    activityManager.goToSettings(SettingsSection::Network);
+    return;
+  }
+  activityManager.goToPlugins();
+}

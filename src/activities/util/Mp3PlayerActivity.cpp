@@ -35,11 +35,13 @@ constexpr uint32_t UPDATE_MS = 15000;
 constexpr uint32_t SAVE_MS = 60000;
 }  // namespace
 
-Mp3PlayerActivity::Mp3PlayerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string filePath)
+Mp3PlayerActivity::Mp3PlayerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string filePath,
+                                     bool resumePaused, bool preferBluetooth)
     : Activity("Mp3Player", renderer, mappedInput),
       UiAppHost(renderer),
       path(std::move(filePath)),
-      title(path.substr(path.find_last_of('/') + 1)) {}
+      title(path.substr(path.find_last_of('/') + 1)),
+      resumePaused(resumePaused), preferBluetooth(preferBluetooth) {}
 
 void Mp3PlayerActivity::onEnter() {
   Activity::onEnter();
@@ -57,19 +59,22 @@ void Mp3PlayerActivity::onEnter() {
     RenderLock lock;
     artwork.load(path);
   }
-  startTrack(savedPosition);
+  startTrack(savedPosition, resumePaused);
+  Mp3PlaybackStore::saveLastTrack(path, player.state() != MetalioMp3Player::State::Failed, preferBluetooth);
   requestUpdate();
 }
 
 void Mp3PlayerActivity::onExit() {
   closeRouting();
   stopAndSave();
+  if (!sleeping) Mp3PlaybackStore::saveLastTrack(path, false, preferBluetooth);
   bluetooth.end();
   artwork.clear();
   Activity::onExit();
 }
 
 void Mp3PlayerActivity::prepareForSleep() {
+  sleeping = true;
   stopAndSave();
   bluetooth.end();
   bluetoothOutput = bluetoothPanel = false;
@@ -80,7 +85,9 @@ void Mp3PlayerActivity::startTrack(uint32_t position, bool paused) {
   playbackObserved = false;
   handledFinish = false;
   previousSave = previousUpdate = millis();
-  player.start(path, position, paused, bluetoothOutput);
+  // A remembered Bluetooth route must never fall back to audible speaker
+  // playback, including retries or adjacent tracks after a failed decoder.
+  player.start(path, position, paused || (preferBluetooth && !bluetoothOutput), bluetoothOutput);
   previousState = player.state();
 }
 
@@ -149,12 +156,20 @@ void Mp3PlayerActivity::switchTrack(std::string next, bool paused) {
   }
   savedPosition = Mp3PlaybackStore::loadPosition(path);
   // Chapter navigation begins at the start; opening from the browser resumes.
+  // An explicit chapter change resets any older checkpoint for that track,
+  // even if sleep occurs during indexing before playback can be observed.
+  if (savedPosition != 0 && Mp3PlaybackStore::savePosition(path, 0)) savedPosition = 0;
   startTrack(0, paused);
+  Mp3PlaybackStore::saveLastTrack(path, player.state() != MetalioMp3Player::State::Failed, preferBluetooth);
   requestUpdate();
 }
 
 void Mp3PlayerActivity::primary() {
   if (player.state() == MetalioMp3Player::State::Starting) return;
+  if (preferBluetooth && !bluetoothOutput && !bluetoothPanel) {
+    openBluetooth();
+    return;
+  }
   if (player.state() == MetalioMp3Player::State::Playing) {
     player.togglePause();
     if (player.isPaused()) checkpoint(true);
@@ -212,6 +227,8 @@ void Mp3PlayerActivity::openBluetooth() {
     return;
   }
   saveForOutputChange();
+  preferBluetooth = true;
+  Mp3PlaybackStore::saveLastTrack(path, true, true);
   {
     RenderLock lock;
     closeRouting();
@@ -233,6 +250,8 @@ void Mp3PlayerActivity::useSpeaker() {
     bluetoothOutput = false;
     nativeCoverShown = false;
   }
+  preferBluetooth = false;
+  Mp3PlaybackStore::saveLastTrack(path, true, false);
   startTrack(outputPosition, outputPaused);
   requestUpdate();
 }
@@ -309,7 +328,7 @@ void Mp3PlayerActivity::bluetoothAction(int value) {
 void Mp3PlayerActivity::bluetoothEvent(const fui::ActionEvent& event, void* context) {
   auto* self = static_cast<Mp3PlayerActivity*>(context);
   self->app.clearTapFlash();
-  self->bluetoothAction(event.value);
+  self->bluetoothAction(!self->bluetoothPanel ? BT_OPEN : event.value);
 }
 
 void Mp3PlayerActivity::loop() {
@@ -424,7 +443,8 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
     buildBluetoothScreen(screen);
     return;
   }
-  catalogScreenHeader(screen, renderer, tr(STR_MP3_PLAYER));
+  catalogScreenHeader(screen, renderer, tr(STR_MP3_PLAYER),
+                      bluetoothOutput ? mp3Icons::Bluetooth : mp3Icons::BluetoothOff, BLUETOOTH);
   const auto& theme = screen.theme();
   const auto state = player.state();
   const char* statusLabel = tr(STR_MP3_READY);
@@ -471,9 +491,9 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
 
   // Reserve the exact control bands and their gaps before fitting the cover.
   // Normal playback and pause share the same layout; exceptional states keep a status line.
-  const int controlHeight = (2 + (hasAlbum ? 1 : 0) + (statusLabel ? 1 : 0)) * line +
+  const int controlHeight = (1 + (hasAlbum ? 1 : 0) + (statusLabel ? 1 : 0)) * line +
                             2 * theme.rowHeight + 12 + (hasAlbum ? chapterGap : 0) +
-                            (statusLabel ? gap : 0) + timeGap + 3 * controlGap + gap;
+                            (statusLabel ? gap : 0) + timeGap + 2 * controlGap + gap;
   const int coverHeight = int(screen.body().height) - controlHeight - gap;
   coverRect = {};
   if (artwork.hasCover() && coverHeight >= 60) {
@@ -575,7 +595,6 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
 
   char volumeText[64];
   snprintf(volumeText, sizeof(volumeText), "%s: %u%%", tr(STR_MP3_VOLUME), static_cast<unsigned>(player.volume()));
-  screen.target().text(screen.takeTop(line, controlGap), volumeText, style);
   const auto band = screen.takeTop(theme.rowHeight, theme.spaceSm);
   const int16_t sideWidth = (band.width - 2 * theme.spaceSm) / 4;
   const int16_t middleWidth = band.width - 2 * (sideWidth + theme.spaceSm);
@@ -585,12 +604,8 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   volumeButton.action = VOLUME;
   volumeButton.value = -5;
   screen.button(volumeButton, fui::Rect{band.x, band.y, sideWidth, band.height});
-  fui::ButtonProps outputButton;
-  outputButton.label = bluetoothOutput ? tr(STR_MP3_BT_ACTIVE) : tr(STR_MP3_BT);
-  outputButton.action = BLUETOOTH;
-  outputButton.value = BT_OPEN;
-  screen.button(outputButton, fui::Rect{static_cast<int16_t>(band.x + sideWidth + theme.spaceSm),
-                                       band.y, middleWidth, band.height});
+  screen.target().text(fui::Rect{static_cast<int16_t>(band.x + sideWidth + theme.spaceSm),
+                                  band.y, middleWidth, band.height}, volumeText, style);
   volumeButton.icon = mp3Icons::Plus;
   volumeButton.value = 5;
   screen.button(volumeButton, fui::Rect{static_cast<int16_t>(band.x + band.width - sideWidth),

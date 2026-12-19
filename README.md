@@ -137,7 +137,7 @@ See [Development quick start](#development-quick-start) below.
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-068` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-069` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open a track in the file
 browser. Playback initially uses the built-in speaker. The player displays elapsed
@@ -152,10 +152,17 @@ bar and outer track icons. Manual chapter navigation saves the old
 position, starts the adjacent track at zero in the same folder and preserves
 pause, volume and Bluetooth output; there is no wrap at the folder boundaries.
 The right-side upper/lower keys increase/decrease volume, respectively; larger
-on-screen minus/plus icons provide the same volume controls.
+on-screen minus/plus icons provide the same volume controls, with the volume
+percentage between them and Bluetooth in the header. RoundedRaff Home adds
+Audio and Plug-ins, with a five-percent smaller book cover and a progress bar
+matching its width. Plug-ins opens the network settings if global plugin
+access is disabled. Audio opens the last audiobook paused or the audiobook
+folder. Wake and normal restart resume an active audiobook paused at its SD
+checkpoint; if Bluetooth was selected, Play first opens the Bluetooth selector.
+Explicit exit clears auto-resume without removing the last audiobook.
 Embedded JPEG/PNG artwork takes priority (front art preferred), with
 `cover.jpg`, `cover.jpeg` or `cover.png` in the same folder as fallback.
-The existing image converters create a bounded 440 x 560 (maximum)
+The existing image converters create a bounded 480 x 620 (maximum)
 thumbnail on SD before playback starts, with a 1-bit fallback and, when
 conversion succeeds, an appended 8-bit grayscale copy. Metalio displays the
 artwork with its native 16-level image waveform where available, composited
@@ -175,12 +182,12 @@ not a constant-bitrate byte estimate. Encoder delay and padding are included.
 Position is saved to SD every minute and on pause, exit and sleep; volume is
 remembered. On normal EOF the next MP3 in the same folder (natural filename
 order) starts from its beginning; the finished track's saved position resets.
-Tap **Bluetooth** between the volume buttons to pause playback and search
+Tap the **Bluetooth icon** in the header to pause playback and search
 for nearby Classic Bluetooth audio devices. Put the headphones or speaker
 in pairing mode and select a device on the list (up to 12, three per page).
 After the chip confirms connection, playback resumes from the saved position
 and the built-in amplifier stays muted. A paused track remains paused.
-Tap **BT: ON** or choose **Speaker** to restore local output. Connection
+Tap the active Bluetooth icon or choose **Speaker** to restore local output. Connection
 failure or an explicit link-loss report does not automatically play audio on
 the built-in speaker. Retry discovery or select Speaker. Pairing is
 activity-scoped. If an older chip explicitly confirms a stored-device

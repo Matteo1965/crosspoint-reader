@@ -7,10 +7,18 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 namespace {
 constexpr char DIR[] = "/.crosspoint/audio";
 constexpr char VOLUME[] = "/.crosspoint/audio/volume";
+constexpr char LAST_TRACK[] = "/.crosspoint/audio/last";
+constexpr uint32_t LAST_MAGIC = 0x3250334d;  // MP32
+constexpr size_t MAX_TRACK_PATH = 1024;
+struct LastRecord {
+  uint64_t bytes;
+  uint32_t magic, modified, flags, pathLength;
+};
 constexpr uint32_t MAGIC = 0x3150334d; // MP31
 struct Position {
   uint64_t bytes;
@@ -50,6 +58,33 @@ bool orderedBefore(const std::string& a, const std::string& b) {
 }  // namespace
 
 namespace Mp3PlaybackStore {
+LastTrack loadLastTrack() {
+  HalFile in;
+  if (!Storage.exists(LAST_TRACK) || !Storage.openFileForRead("MP3", LAST_TRACK, in)) return {};
+  LastRecord record{};
+  if (in.read(&record, sizeof(record)) != static_cast<int>(sizeof(record)) ||
+      record.magic != LAST_MAGIC || record.flags > 3 || record.pathLength == 0 ||
+      record.pathLength > MAX_TRACK_PATH || in.fileSize64() != sizeof(record) + record.pathLength) return {};
+  std::string path(record.pathLength, '\0');
+  if (in.read(path.data(), path.size()) != static_cast<int>(path.size()) ||
+      path.front() != '/' || path.find('\0') != std::string::npos ||
+      !FsHelpers::checkFileExtension(std::string_view(path), ".mp3")) return {};
+  in.close();
+  Position expected{};
+  if (!identity(path, expected) || expected.bytes != record.bytes || expected.modified != record.modified) return {};
+  return {std::move(path), (record.flags & 1u) != 0, (record.flags & 2u) != 0};
+}
+
+bool saveLastTrack(const std::string& path, bool active, bool bluetooth) {
+  if (path.empty() || path.size() > MAX_TRACK_PATH || path.front() != '/' ||
+      !FsHelpers::checkFileExtension(std::string_view(path), ".mp3")) return false;
+  Position pos{};
+  if (!identity(path, pos)) return false;
+  const LastRecord record{pos.bytes, LAST_MAGIC, pos.modified,
+                          (active ? 1u : 0u) | (bluetooth ? 2u : 0u), pos.pathLength};
+  return writeState(LAST_TRACK, &record, sizeof(record), path);
+}
+
 uint32_t loadPosition(const std::string& path) {
   Position expected{};
   if (!identity(path, expected)) return 0;
