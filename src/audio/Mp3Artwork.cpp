@@ -15,8 +15,8 @@ namespace {
 constexpr char SOURCE_PATH[] = "/.crosspoint/audio/.mp3-player-cover-source.tmp";
 constexpr size_t CHUNK = 4096;
 constexpr size_t MAX_PROBE = 128 * 1024;
-constexpr int MAX_WIDTH = 300;
-constexpr int MAX_HEIGHT = 360;
+constexpr int ARTWORK_MAX_WIDTH = 300;
+constexpr int ARTWORK_MAX_HEIGHT = 360;
 using Mp3Metadata::ImageFormat;
 
 void removeIfPresent(const char* path) {
@@ -64,11 +64,11 @@ bool convertCover(const std::string& path, uint8_t* buffer) {
       dims.width > 2048 || dims.height > 3072 ||
       int32_t{dims.width} * dims.height > 4 * 1024 * 1024 ||
       dims.width > 10 * dims.height || dims.height > 10 * dims.width || !image.seek64(0)) return false;
-  int width = MAX_WIDTH, height = MAX_HEIGHT;
-  if (int32_t{dims.width} * MAX_HEIGHT >= int32_t{dims.height} * MAX_WIDTH) {
-    height = std::max(1, MAX_WIDTH * dims.height / dims.width);
+  int width = ARTWORK_MAX_WIDTH, height = ARTWORK_MAX_HEIGHT;
+  if (int32_t{dims.width} * ARTWORK_MAX_HEIGHT >= int32_t{dims.height} * ARTWORK_MAX_WIDTH) {
+    height = std::max(1, ARTWORK_MAX_WIDTH * dims.height / dims.width);
   } else {
-    width = std::max(1, MAX_HEIGHT * dims.width / dims.height);
+    width = std::max(1, ARTWORK_MAX_HEIGHT * dims.width / dims.height);
   }
   HalFile bmp;
   if (!Storage.openFileForWrite("MP3", Mp3Artwork::CACHE_PATH, bmp)) return false;
