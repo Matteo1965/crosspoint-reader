@@ -310,8 +310,8 @@ void Mp3PlayerActivity::loop() {
   } else if (mappedInput.wasReleased(Button::Confirm)) {
     primary();
   }
-  if (mappedInput.wasReleased(Button::Left) || mappedInput.wasReleased(Button::Up)) changeVolume(-5);
-  if (mappedInput.wasReleased(Button::Right) || mappedInput.wasReleased(Button::Down)) changeVolume(5);
+  if (mappedInput.wasReleased(Button::Left) || mappedInput.wasReleased(Button::Down)) changeVolume(-5);
+  if (mappedInput.wasReleased(Button::Right) || mappedInput.wasReleased(Button::Up)) changeVolume(5);
   const auto current = player.state();
   if (current == MetalioMp3Player::State::Finished && !handledFinish) {
     advance();
@@ -414,7 +414,7 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
       primaryLabel = tr(STR_LOADING_POPUP);
       break;
     case MetalioMp3Player::State::Playing:
-      statusLabel = player.isPaused() ? tr(STR_MP3_PAUSED) : tr(STR_MP3_PLAYING);
+      statusLabel = nullptr;  // The play/pause button already indicates the playback state.
       primaryLabel = player.isPaused() ? tr(STR_MP3_PLAY) : tr(STR_MP3_PAUSE);
       break;
     case MetalioMp3Player::State::Finished:
@@ -428,25 +428,32 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   style.align = fui::TextAlign::Center;
   style.maxLines = 2;
   const int16_t line = screen.target().lineHeight(style.font);
-  screen.insetContent(fui::Insets{theme.spaceSm, theme.spaceSm, 0, theme.spaceSm});
+  screen.insetContent(fui::Insets{0, theme.spaceSm, 0, theme.spaceSm});
   const auto& tags = artwork.tags();
   const bool hasAlbum = tags.album[0] != '\0';
   const bool hasArtist = tags.artist[0] != '\0';
   const char* track = tags.title[0] ? tags.title.data() : title.c_str();
   const bool compact = screen.body().height < 320;
   const int16_t gap = theme.spaceSm;
-  const int16_t titleLines = compact ? 1 : 2;
+  const bool spacious = screen.body().height >= 540;
+  const int16_t chapterGap = spacious ? 3 * gap : gap;
+  const int16_t timeGap = spacious ? 4 * gap : gap;
+  const int16_t controlGap = spacious ? 0 : gap;
+  const char* heading = hasAlbum ? tags.album.data() : track;
   style.bold = true;
+  const int16_t titleLines =
+      !compact && screen.target().measureText(style.font, heading, style).width > screen.body().width ? 2 : 1;
   style.maxLines = titleLines;
-  screen.target().text(screen.takeTop(line * titleLines, gap), hasAlbum ? tags.album.data() : track, style);
+  screen.target().text(screen.takeTop(line * titleLines, gap), heading, style);
   style.maxLines = 1;
   if (hasArtist) screen.target().text(screen.takeTop(line, gap), tags.artist.data(), style);
   style.bold = false;
 
-  // Reserve all remaining playback controls before assigning the cover band.
-  // The chapter, status, time, progress, seek and volume remain visible.
-  const int controlHeight = (3 + (hasAlbum ? 1 : 0)) * line + 2 * theme.rowHeight + 12 +
-                            (4 + (hasAlbum ? 1 : 0)) * gap + 2 * theme.spaceSm;
+  // Reserve the exact control bands and their gaps before fitting the cover.
+  // Normal playback and pause share the same layout; exceptional states keep a status line.
+  const int controlHeight = (2 + (hasAlbum ? 1 : 0) + (statusLabel ? 1 : 0)) * line +
+                            2 * theme.rowHeight + 12 + (hasAlbum ? chapterGap : 0) +
+                            (statusLabel ? gap : 0) + timeGap + 3 * controlGap + gap;
   const int coverHeight = int(screen.body().height) - controlHeight - gap;
   coverRect = {};
   if (artwork.hasCover() && coverHeight >= 60) {
@@ -470,8 +477,8 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
       }
     }
   }
-  if (hasAlbum) screen.target().text(screen.takeTop(line, gap), track, style);
-  screen.target().text(screen.takeTop(line, gap), statusLabel, style);
+  if (hasAlbum) screen.target().text(screen.takeTop(line, chapterGap), track, style);
+  if (statusLabel) screen.target().text(screen.takeTop(line, gap), statusLabel, style);
   style.maxLines = 1;
   const uint32_t sec = player.elapsedSeconds();
   const uint32_t total = player.durationSeconds();
@@ -484,14 +491,18 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   if (total) format(duration, sizeof(duration), total);
   else snprintf(duration, sizeof(duration), "--:--:--");
   snprintf(time, sizeof(time), "%s / %s", elapsed, duration);
-  screen.target().text(screen.takeTop(line, gap), time, style);
+  screen.target().text(screen.takeTop(line, timeGap), time, style);
   fui::ProgressBarProps progress;
   progress.value = static_cast<int32_t>(sec);
   progress.max = static_cast<int32_t>(total);
   progress.border = fui::Paint::solid(fui::Color::Black);
   progress.borderWidth = 1;
-  fui::progressBar(screen.frame(), screen.takeTop(12, gap), progress);
-  const auto seekBand = screen.takeTop(theme.rowHeight, gap);
+  auto progressBand = screen.takeTop(12, controlGap);
+  const int16_t progressInset = progressBand.width / 32;
+  progressBand.x += progressInset;
+  progressBand.width -= 2 * progressInset;
+  fui::progressBar(screen.frame(), progressBand, progress);
+  const auto seekBand = screen.takeTop(theme.rowHeight, controlGap);
   const int16_t side = (seekBand.width - 2 * theme.spaceSm) / 4;
   const int16_t center = seekBand.width - 2 * (side + theme.spaceSm);
   fui::ButtonProps seekButton;
@@ -513,7 +524,7 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
 
   char volumeText[64];
   snprintf(volumeText, sizeof(volumeText), "%s: %u%%", tr(STR_MP3_VOLUME), static_cast<unsigned>(player.volume()));
-  screen.target().text(screen.takeTop(line, theme.spaceSm), volumeText, style);
+  screen.target().text(screen.takeTop(line, controlGap), volumeText, style);
   const auto band = screen.takeTop(theme.rowHeight, theme.spaceSm);
   const int16_t sideWidth = (band.width - 2 * theme.spaceSm) / 4;
   const int16_t middleWidth = band.width - 2 * (sideWidth + theme.spaceSm);

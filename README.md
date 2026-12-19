@@ -137,13 +137,15 @@ See [Development quick start](#development-quick-start) below.
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-065` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-066` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open a track in the file
 browser. Playback initially uses the built-in speaker. The player displays elapsed
 and total time, a progress bar, play/pause, ±30-second seek and volume.
 The album or track title and artist appear in bold above the cover, with
-the chapter title below when an album is present.
+the chapter title below when an album is present. The portrait player uses a
+larger cover, an inset progress bar and no redundant playing/paused status line.
+The right-side upper and lower keys increase and decrease volume, respectively.
 Embedded JPEG/PNG artwork takes priority (front art preferred), with
 `cover.jpg`, `cover.jpeg` or `cover.png` in the same folder as fallback.
 The existing image converters create a bounded 440 x 560 (maximum)
