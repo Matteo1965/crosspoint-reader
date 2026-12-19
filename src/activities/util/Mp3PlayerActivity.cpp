@@ -1,6 +1,8 @@
 #if HU_METALIO_MP3
 #include "Mp3PlayerActivity.h"
 
+#include "Mp3PlayerIcons.h"
+
 #include <Bitmap.h>
 #include <HalStorage.h>
 #include <I18n.h>
@@ -14,11 +16,13 @@
 #include "components/UITheme.h"
 
 namespace fui = freeink::ui;
+namespace mp3Icons = Mp3PlayerIcons;
 namespace {
 constexpr fui::ActionId PLAY_PAUSE = 1;
 constexpr fui::ActionId VOLUME = 2;
 constexpr fui::ActionId SEEK = 3;
 constexpr fui::ActionId BLUETOOTH = 4;
+constexpr fui::ActionId TRACK = 5;
 constexpr int BT_OPEN = -1;
 constexpr int BT_SPEAKER = -2;
 constexpr int BT_SCAN = -3;
@@ -43,6 +47,7 @@ void Mp3PlayerActivity::onEnter() {
   app.on(PLAY_PAUSE, &Mp3PlayerActivity::primaryEvent, this);
   app.on(VOLUME, &Mp3PlayerActivity::volumeEvent, this);
   app.on(SEEK, &Mp3PlayerActivity::seekEvent, this);
+  app.on(TRACK, &Mp3PlayerActivity::trackEvent, this);
   app.on(BLUETOOTH, &Mp3PlayerActivity::bluetoothEvent, this);
   app.setScreen(&Mp3PlayerActivity::screenEntry, this);
   player.setVolume(Mp3PlaybackStore::loadVolume());
@@ -120,20 +125,30 @@ void Mp3PlayerActivity::seekBy(int delta) {
 void Mp3PlayerActivity::advance() {
   handledFinish = true;
   checkpoint(true);
-  std::string next = Mp3PlaybackStore::nextTrack(path);
-  if (next.empty()) return;
-  player.stop();
+  auto next = Mp3PlaybackStore::nextTrack(path);
+  if (!next.empty()) switchTrack(std::move(next), false);
+}
+
+void Mp3PlayerActivity::changeTrack(int direction) {
+  const auto state = player.state();
+  if (state == MetalioMp3Player::State::Starting) return;
+  auto next = direction < 0 ? Mp3PlaybackStore::previousTrack(path) : Mp3PlaybackStore::nextTrack(path);
+  if (!next.empty()) switchTrack(std::move(next), state == MetalioMp3Player::State::Playing && player.isPaused());
+}
+
+void Mp3PlayerActivity::switchTrack(std::string next, bool paused) {
+  stopAndSave();
   {
     RenderLock lock;
+    closeRouting();
     path = std::move(next);
     title = path.substr(path.find_last_of('/') + 1);
     artwork.load(path);
     nativeCoverShown = false;
   }
   savedPosition = Mp3PlaybackStore::loadPosition(path);
-  // Sequential listening starts the next chapter at its beginning, not an
-  // unrelated older bookmark. Manual opening restores its checkpoint.
-  startTrack(0);
+  // Chapter navigation begins at the start; opening from the browser resumes.
+  startTrack(0, paused);
   requestUpdate();
 }
 
@@ -168,6 +183,13 @@ void Mp3PlayerActivity::seekEvent(const fui::ActionEvent& event, void* context) 
   auto* self = static_cast<Mp3PlayerActivity*>(context);
   self->app.clearTapFlash();
   self->seekBy(event.value);
+}
+
+void Mp3PlayerActivity::trackEvent(const fui::ActionEvent& event, void* context) {
+  auto* self = static_cast<Mp3PlayerActivity*>(context);
+  self->app.clearTapFlash();
+  self->changeTrack(event.value);
+  self->requestUpdate();
 }
 
 void Mp3PlayerActivity::volumeEvent(const fui::ActionEvent& event, void* context) {
@@ -405,17 +427,14 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   const auto& theme = screen.theme();
   const auto state = player.state();
   const char* statusLabel = tr(STR_MP3_READY);
-  const char* primaryLabel = tr(STR_MP3_PLAY);
   switch (state) {
     case MetalioMp3Player::State::Idle:
       break;
     case MetalioMp3Player::State::Starting:
       statusLabel = player.durationSeconds() ? tr(STR_LOADING) : tr(STR_INDEXING);
-      primaryLabel = tr(STR_LOADING_POPUP);
       break;
     case MetalioMp3Player::State::Playing:
       statusLabel = nullptr;  // The play/pause button already indicates the playback state.
-      primaryLabel = player.isPaused() ? tr(STR_MP3_PLAY) : tr(STR_MP3_PAUSE);
       break;
     case MetalioMp3Player::State::Finished:
       statusLabel = tr(STR_MP3_FINISHED);
@@ -503,24 +522,37 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   progressBand.width -= 2 * progressInset;
   fui::progressBar(screen.frame(), progressBand, progress);
   const auto seekBand = screen.takeTop(theme.rowHeight, controlGap);
-  const int16_t side = (seekBand.width - 2 * theme.spaceSm) / 4;
-  const int16_t center = seekBand.width - 2 * (side + theme.spaceSm);
-  fui::ButtonProps seekButton;
-  seekButton.label = "-30 s";
-  seekButton.action = SEEK;
-  seekButton.value = -30;
-  seekButton.enabled = state == MetalioMp3Player::State::Playing;
-  screen.button(seekButton, fui::Rect{seekBand.x, seekBand.y, side, seekBand.height});
-  fui::ButtonProps playButton;
-  playButton.label = primaryLabel;
-  playButton.action = PLAY_PAUSE;
-  playButton.enabled = state != MetalioMp3Player::State::Starting;
-  screen.button(playButton, fui::Rect{static_cast<int16_t>(seekBand.x + side + theme.spaceSm),
-                                     seekBand.y, center, seekBand.height});
-  seekButton.label = "+30 s";
-  seekButton.value = 30;
-  screen.button(seekButton, fui::Rect{static_cast<int16_t>(seekBand.x + seekBand.width - side),
-                                     seekBand.y, side, seekBand.height});
+  const bool playing = state == MetalioMp3Player::State::Playing;
+  const bool canChangeTrack = state != MetalioMp3Player::State::Starting;
+  const auto mediaButton = [&](int slot, fui::BitmapRef icon, fui::ActionId action, int16_t value,
+                               bool enabled, const char* label = nullptr) {
+    const int16_t x = seekBand.x + seekBand.width * slot / 5;
+    const int16_t right = seekBand.x + seekBand.width * (slot + 1) / 5;
+    fui::ButtonProps button;
+    button.icon = icon;
+    button.action = action;
+    button.value = value;
+    button.enabled = enabled;
+    button.padding = fui::Insets{2, 2, 2, 2};
+    button.text = style;
+    button.label = label;
+    const int available = right - x - 4;
+    int iconWidth = available;
+    if (label) {
+      iconWidth -= screen.target().measureText(style.font, label, style).width + button.gap;
+      if (iconWidth < 16) {
+        button.label = nullptr;
+        iconWidth = available;
+      }
+    }
+    button.iconSize = std::max(1, std::min({label ? 26 : 32, int(seekBand.height) - 4, iconWidth}));
+    screen.button(button, fui::Rect{x, seekBand.y, static_cast<int16_t>(right - x), seekBand.height});
+  };
+  mediaButton(0, mp3Icons::Previous, TRACK, -1, canChangeTrack);
+  mediaButton(1, mp3Icons::Rewind, SEEK, -30, playing, "30 s");
+  mediaButton(2, playing && !player.isPaused() ? mp3Icons::Pause : mp3Icons::Play, PLAY_PAUSE, 0, canChangeTrack);
+  mediaButton(3, mp3Icons::Forward, SEEK, 30, playing, "30 s");
+  mediaButton(4, mp3Icons::Next, TRACK, 1, canChangeTrack);
 
   char volumeText[64];
   snprintf(volumeText, sizeof(volumeText), "%s: %u%%", tr(STR_MP3_VOLUME), static_cast<unsigned>(player.volume()));
@@ -528,7 +560,9 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   const auto band = screen.takeTop(theme.rowHeight, theme.spaceSm);
   const int16_t sideWidth = (band.width - 2 * theme.spaceSm) / 4;
   const int16_t middleWidth = band.width - 2 * (sideWidth + theme.spaceSm);
-  volumeButton.label = "-";
+  fui::ButtonProps volumeButton;
+  volumeButton.icon = mp3Icons::Minus;
+  volumeButton.iconSize = std::max(1, std::min({36, int(band.height) - 4, int(sideWidth) - 8}));
   volumeButton.action = VOLUME;
   volumeButton.value = -5;
   screen.button(volumeButton, fui::Rect{band.x, band.y, sideWidth, band.height});
@@ -538,7 +572,7 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   outputButton.value = BT_OPEN;
   screen.button(outputButton, fui::Rect{static_cast<int16_t>(band.x + sideWidth + theme.spaceSm),
                                        band.y, middleWidth, band.height});
-  volumeButton.label = "+";
+  volumeButton.icon = mp3Icons::Plus;
   volumeButton.value = 5;
   screen.button(volumeButton, fui::Rect{static_cast<int16_t>(band.x + band.width - sideWidth),
                                        band.y, sideWidth, band.height});

@@ -86,21 +86,27 @@ uint8_t loadVolume() {
 
 bool saveVolume(uint8_t level) { return writeState(VOLUME, &level, 1); }
 
-std::string nextTrack(const std::string& path) {
+static std::string adjacentTrack(const std::string& path, bool forward) {
   const size_t slash = path.find_last_of('/');
   const std::string folder = slash == std::string::npos ? "/" : path.substr(0, slash + 1);
   const std::string current = path.substr(slash == std::string::npos ? 0 : slash + 1);
   auto dir = Storage.open(folder.c_str());
   if (!dir || !dir.isDirectory()) return {};
-  std::string next;
+  std::string adjacent;
   char name[500];
   for (auto file = dir.openNextFile(); file; file = dir.openNextFile()) {
     if (file.isDirectory() || !file.getName(name, sizeof(name))) continue;
     if (name[0] == '.' || !FsHelpers::checkFileExtension(std::string_view{name}, ".mp3")) continue;
     const std::string entry(name);
-    if (orderedBefore(current, entry) && (next.empty() || orderedBefore(entry, next))) next = entry;
+    const bool eligible = forward ? orderedBefore(current, entry) : orderedBefore(entry, current);
+    if (eligible && (adjacent.empty() || (forward ? orderedBefore(entry, adjacent) : orderedBefore(adjacent, entry)))) {
+      adjacent = entry;
+    }
   }
-  return next.empty() ? std::string{} : folder + next;
+  return adjacent.empty() ? std::string{} : folder + adjacent;
 }
+
+std::string nextTrack(const std::string& path) { return adjacentTrack(path, true); }
+std::string previousTrack(const std::string& path) { return adjacentTrack(path, false); }
 }  // namespace Mp3PlaybackStore
 #endif

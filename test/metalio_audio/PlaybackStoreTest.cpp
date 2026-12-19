@@ -22,9 +22,13 @@ int main(int argc, char** argv) {
   assert(!saveVolume(10) && loadVolume() == 65);
   fake::failReplace = false;
   assert(nextTrack(a) == b && nextTrack(b) == c && nextTrack(c).empty());
+  assert(previousTrack(c) == b && previousTrack(b) == a && previousTrack(a).empty());
+  const std::string other = "/audiobooks/single.mp3";
+  std::ofstream(fake::physical(other)) << "another book";
+  assert(previousTrack(other).empty() && nextTrack(other).empty());
   assert(savePosition(b, 0) && loadPosition(b) == 0);
   std::ofstream(fake::physical(a), std::ios::app) << "changed";
   assert(loadPosition(a) == 0);
   assert(fake::openFiles == 0);
-  std::puts("SD playback store: per-track resume, file identity, volume, write failure, natural auto-advance PASS");
+  std::puts("SD playback store: per-track resume, file identity, volume, write failure, natural previous/next and directory boundaries PASS");
 }

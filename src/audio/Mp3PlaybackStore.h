@@ -11,7 +11,8 @@ uint32_t loadPosition(const std::string& path);
 bool savePosition(const std::string& path, uint32_t seconds);
 uint8_t loadVolume();
 bool saveVolume(uint8_t level);
-// Next MP3 in the same directory in the browser's natural filename order.
+// Adjacent MP3s in the same directory in the browser's natural filename order.
 std::string nextTrack(const std::string& path);
+std::string previousTrack(const std::string& path);
 }
 #endif

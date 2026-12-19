@@ -33,7 +33,6 @@ class Mp3PlayerActivity final : public Activity, private UiAppHost {
   size_t bluetoothPage = 0;
   freeink::ui::Rect coverRect{};
   bool nativeCoverShown = false;
-  freeink::ui::ButtonProps volumeButton;
   MetalioMp3Player::State previousState = MetalioMp3Player::State::Idle;
   uint32_t previousUpdate = 0;
   uint32_t previousSave = 0;
@@ -45,6 +44,8 @@ class Mp3PlayerActivity final : public Activity, private UiAppHost {
   void stopAndSave();
   void seekBy(int delta);
   void advance();
+  void changeTrack(int direction);
+  void switchTrack(std::string next, bool paused);
   bool ignoreConfirmRelease = false;
   void primary();
   void changeVolume(int delta);
@@ -59,6 +60,7 @@ class Mp3PlayerActivity final : public Activity, private UiAppHost {
   static void screenEntry(UiScreen& screen, void* context);
   static void primaryEvent(const freeink::ui::ActionEvent&, void* context);
   static void seekEvent(const freeink::ui::ActionEvent& event, void* context);
+  static void trackEvent(const freeink::ui::ActionEvent& event, void* context);
   static void volumeEvent(const freeink::ui::ActionEvent& event, void* context);
   static void bluetoothEvent(const freeink::ui::ActionEvent& event, void* context);
 };
