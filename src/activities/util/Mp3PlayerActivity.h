@@ -3,8 +3,6 @@
 #if HU_METALIO_MP3
 #include <HalMetalioBluetooth.h>
 
-#include <array>
-
 #include "activities/Activity.h"
 #include "audio/MetalioMp3Player.h"
 #include "audio/Mp3Artwork.h"
@@ -60,16 +58,6 @@ class Mp3PlayerActivity final : public Activity, private UiAppHost {
   void useSpeaker();
   void pollBluetooth();
   void handleBluetoothRemote(uint8_t code);
-  void saveBluetoothTrace();
-  struct RemoteTrace {
-    uint32_t ms;
-    uint8_t code;
-  };
-  std::array<RemoteTrace, 64> remoteTrace{};
-  size_t remoteTraceCount = 0;
-  uint32_t remoteTraceStart = 0;
-  bool remoteTraceActive = false;
-  bool remoteTraceFull = false;
   void resumeBluetooth();
   void bluetoothAction(int value);
   void buildBluetoothScreen(UiScreen& screen);

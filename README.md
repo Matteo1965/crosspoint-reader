@@ -137,7 +137,7 @@ See [Development quick start](#development-quick-start) below.
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-071` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-072` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open a track in the file
 browser. Playback initially uses the built-in speaker. The player displays elapsed
@@ -195,17 +195,15 @@ activity-scoped. If an older chip explicitly confirms a stored-device
 reconnection, choose **Use device** to route audio there. Chip firmware V1.14
 and later does not auto-reconnect; use discovery again. Host-managed persistent
 pairing and unreported link loss are not implemented in this preview.
-Headset Play and Pause notifications set explicit playback states, and
-volume notifications adjust the player by five percentage points (one SD
-volume checkpoint per batch). The
-headset may independently change its own gain too. The first 64 numeric
-AVRCP notifications in a connected player session are saved as
-`/bt-remote-071.txt` on leaving the player or sleeping, even if none arrived, if the SD write
-succeeds. The next connected session overwrites this file.
-The file contains only relative times and numeric codes, not device names
-or addresses. Unknown codes do not trigger actions; next/previous
-require device traces before they can be mapped. Known notification codes
-follow [INX-Pro MetalioHeadphones](https://github.com/bigonionbots/inx-pro/blob/metalio-1.3.4-preview1/src/system/metalio/MetalioHeadphones.cpp). The chip command sequence follows the vendor's
+Headset Play and Pause set explicit playback states. The BH1098
+notifications observed with EarFun Tune Pro are 2 (Play), 3 (Pause),
+5 (next chapter), and 4 (previous chapter). Holding volume up/down
+for two seconds sends next/previous on that headset. Short volume
+presses work on the headset itself; the player percentage shows its
+own independent PCM gain. Chapter commands use the same adjacent-track
+navigation as the touch controls, keep the Bluetooth route and preserve pause.
+Unknown codes are ignored; the temporary 071 SD trace is no longer written.
+The chip command sequence follows the vendor's
 [Bluetooth audio protocol](https://github.com/CloudZao/Metalio-E-INK4-Plus/blob/main/docs/ble_chip-audio-protocol.en.md).
 Back in the Bluetooth picker returns to local output at the previous
 position and pause state. Back/Home from playback or manual sleep stops

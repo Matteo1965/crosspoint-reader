@@ -12,6 +12,11 @@
 #include <string>
 
 using State = HalMetalioBluetooth::State;
+using Key = HalMetalioBluetooth::RemoteKey;
+static_assert(static_cast<uint8_t>(Key::Play) == 2);
+static_assert(static_cast<uint8_t>(Key::Pause) == 3);
+static_assert(static_cast<uint8_t>(Key::Previous) == 4);
+static_assert(static_cast<uint8_t>(Key::Next) == 5);
 namespace {
 void scan(HalMetalioBluetooth& bt) {
   assert(bt.scan());
@@ -67,6 +72,11 @@ int main() {
   for (int i = 0; i < 40; ++i) Serial1.inject("AT+AVRCP=4\n");
   assert(!bt.poll());
   for (int i = 0; i < 40; ++i) assert(bt.takeRemoteCode(code) && code == 4);
+  assert(!bt.takeRemoteCode(code));
+  Serial1.inject("AT+AVRCP=5\r\nAT+AVRCP=4\r\n");
+  assert(!bt.poll());
+  assert(bt.takeRemoteCode(code) && code == static_cast<uint8_t>(Key::Next));
+  assert(bt.takeRemoteCode(code) && code == static_cast<uint8_t>(Key::Previous));
   assert(!bt.takeRemoteCode(code));
   // Real HAL's I2S output must not reopen UART or enable the speaker amp.
   const std::atomic<bool> cancelled{false};

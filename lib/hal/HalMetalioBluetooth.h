@@ -30,7 +30,7 @@ class HalMetalioBluetooth {
   const Device& device(size_t index) const { return devices[index]; }
   bool busy() const;
   // BH1098 notifications, not the standard AVRCP operation IDs.
-  enum class RemoteKey : uint8_t { Play = 2, Pause = 3, VolumeUp = 4, VolumeDown = 5 };
+  enum class RemoteKey : uint8_t { Play = 2, Pause = 3, Previous = 4, Next = 5 };
   bool takeRemoteCode(uint8_t& code);
 
  private:
