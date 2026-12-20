@@ -17,6 +17,7 @@ class MetalioMp3Player {
   bool start(const std::string& path, uint32_t position = 0, bool startPaused = false, bool bluetooth = false);
   void stop();
   void togglePause();
+  void setPaused(bool value);
   void changeVolume(int delta);
   void setVolume(uint8_t volume);
   uint32_t durationSeconds() const { return duration.load(); }

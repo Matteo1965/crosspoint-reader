@@ -88,6 +88,10 @@ void MetalioMp3Player::togglePause() {
   if (state() == State::Playing) paused = !paused.load();
 }
 
+void MetalioMp3Player::setPaused(bool value) {
+  if (active()) paused = value;
+}
+
 void MetalioMp3Player::changeVolume(int delta) {
   level = static_cast<uint8_t>(std::clamp(static_cast<int>(level.load()) + delta, 0, 100));
 }

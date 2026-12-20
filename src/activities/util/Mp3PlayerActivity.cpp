@@ -67,6 +67,7 @@ void Mp3PlayerActivity::onEnter() {
 void Mp3PlayerActivity::onExit() {
   closeRouting();
   stopAndSave();
+  saveBluetoothTrace();
   if (!sleeping) Mp3PlaybackStore::saveLastTrack(path, false, preferBluetooth);
   bluetooth.end();
   artwork.clear();
@@ -76,6 +77,7 @@ void Mp3PlayerActivity::onExit() {
 void Mp3PlayerActivity::prepareForSleep() {
   sleeping = true;
   stopAndSave();
+  saveBluetoothTrace();
   bluetooth.end();
   bluetoothOutput = bluetoothPanel = false;
   artwork.clear();
@@ -257,6 +259,10 @@ void Mp3PlayerActivity::useSpeaker() {
 }
 
 void Mp3PlayerActivity::resumeBluetooth() {
+  if (!remoteTraceActive) {
+    remoteTraceStart = millis();
+    remoteTraceActive = true;
+  }
   {
     RenderLock lock;
     closeRouting();
@@ -275,11 +281,10 @@ void Mp3PlayerActivity::pollBluetooth() {
     RenderLock lock;
     changed = bluetooth.poll();
   }
-  if (!changed) return;
   using BtState = HalMetalioBluetooth::State;
-  if (bluetoothPanel && bluetooth.state() == BtState::Connected) {
+  if (changed && bluetoothPanel && bluetooth.state() == BtState::Connected) {
     resumeBluetooth();
-  } else if (bluetoothOutput && bluetooth.state() == BtState::Lost) {
+  } else if (changed && bluetoothOutput && bluetooth.state() == BtState::Lost) {
     saveForOutputChange();
     outputPaused = true;  // never reroute private audio to the speaker automatically
     {
@@ -291,7 +296,65 @@ void Mp3PlayerActivity::pollBluetooth() {
       nativeCoverShown = false;
     }
   }
-  requestUpdate();
+  if (changed) requestUpdate();
+  const auto priorVolume = player.volume();
+  uint8_t code;
+  while (bluetoothOutput && bluetooth.takeRemoteCode(code)) handleBluetoothRemote(code);
+  if (player.volume() != priorVolume) {
+    Mp3PlaybackStore::saveVolume(player.volume());
+    requestUpdate();
+  }
+}
+
+void Mp3PlayerActivity::handleBluetoothRemote(uint8_t code) {
+  if (remoteTraceCount < remoteTrace.size()) {
+    remoteTrace[remoteTraceCount++] = {millis() - remoteTraceStart, code};
+  } else {
+    remoteTraceFull = true;
+  }
+  using Key = HalMetalioBluetooth::RemoteKey;
+  // Play and pause are distinct commands, never a toggle.
+  switch (static_cast<Key>(code)) {
+    case Key::Play:
+      if (!player.active()) {
+        primary();
+      } else if (player.isPaused()) {
+        player.setPaused(false);
+        requestUpdate();
+      }
+      break;
+    case Key::Pause:
+      if (player.active() && !player.isPaused()) {
+        player.setPaused(true);
+        checkpoint(true);
+        requestUpdate();
+      }
+      break;
+    case Key::VolumeUp: player.changeVolume(5); break;
+    case Key::VolumeDown: player.changeVolume(-5); break;
+    default: break;  // Unverified module codes are only recorded.
+  }
+}
+
+void Mp3PlayerActivity::saveBluetoothTrace() {
+  if (!remoteTraceActive) return;
+  remoteTraceActive = false;
+  HalFile file;
+  if (!Storage.openFileForWrite("MP3", "/bt-remote-071.txt", file)) return;
+  constexpr char header[] = "HU-METALIO-PLUS-071: milliseconds, BH1098 AVRCP code\n";
+  if (file.write(header, sizeof(header) - 1) != sizeof(header) - 1) return;
+  for (size_t i = 0; i < remoteTraceCount; ++i) {
+    char row[32];
+    const int n = std::snprintf(row, sizeof(row), "%lu,%u\n",
+                               static_cast<unsigned long>(remoteTrace[i].ms),
+                               static_cast<unsigned>(remoteTrace[i].code));
+    if (n <= 0 || static_cast<size_t>(n) >= sizeof(row) || file.write(row, n) != static_cast<size_t>(n)) return;
+  }
+  if (remoteTraceFull) {
+    constexpr char full[] = "Trace full\n";
+    file.write(full, sizeof(full) - 1);
+  }
+  file.close();
 }
 
 void Mp3PlayerActivity::bluetoothAction(int value) {

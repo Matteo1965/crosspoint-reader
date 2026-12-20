@@ -137,7 +137,7 @@ See [Development quick start](#development-quick-start) below.
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-070` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-071` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open a track in the file
 browser. Playback initially uses the built-in speaker. The player displays elapsed
@@ -153,7 +153,7 @@ position, starts the adjacent track at zero in the same folder and preserves
 pause, volume and Bluetooth output; there is no wrap at the folder boundaries.
 The right-side upper/lower keys increase/decrease volume, respectively; larger
 on-screen minus/plus icons provide the same volume controls, with the volume
-percentage between them and a double-size Bluetooth icon in the header. RoundedRaff Home uses
+percentage between them and a 36 x 36 Bluetooth icon in the header. RoundedRaff Home uses
 spaced rows of two labels and adds
 Audio and Plug-ins, with a five-percent smaller book cover and a progress bar
 matching its width. Plug-ins opens the network settings if global plugin
@@ -194,15 +194,26 @@ the built-in speaker. Retry discovery or select Speaker. Pairing is
 activity-scoped. If an older chip explicitly confirms a stored-device
 reconnection, choose **Use device** to route audio there. Chip firmware V1.14
 and later does not auto-reconnect; use discovery again. Host-managed persistent
-pairing, unreported link loss and headset media controls are not implemented
-in this preview. The chip command sequence follows the vendor's
+pairing and unreported link loss are not implemented in this preview.
+Headset Play and Pause notifications set explicit playback states, and
+volume notifications adjust the player by five percentage points (one SD
+volume checkpoint per batch). The
+headset may independently change its own gain too. The first 64 numeric
+AVRCP notifications in a connected player session are saved as
+`/bt-remote-071.txt` on leaving the player or sleeping, even if none arrived, if the SD write
+succeeds. The next connected session overwrites this file.
+The file contains only relative times and numeric codes, not device names
+or addresses. Unknown codes do not trigger actions; next/previous
+require device traces before they can be mapped. Known notification codes
+follow [INX-Pro MetalioHeadphones](https://github.com/bigonionbots/inx-pro/blob/metalio-1.3.4-preview1/src/system/metalio/MetalioHeadphones.cpp). The chip command sequence follows the vendor's
 [Bluetooth audio protocol](https://github.com/CloudZao/Metalio-E-INK4-Plus/blob/main/docs/ble_chip-audio-protocol.en.md).
 Back in the Bluetooth picker returns to local output at the previous
 position and pause state. Back/Home from playback or manual sleep stops
 playback and releases UART, I2S and SD; exit requests the local audio mode
 without cycling the shared radio rail. Pairing, compatibility, audio quality
 and link-loss handling require physical-device testing.
-A paused track can auto-sleep. This preview does not support M4B,
+A paused track can auto-sleep; headset Play does not wake a sleeping reader.
+This preview does not support M4B,
 cross-folder playlists or audiobook servers.
 
 The decoder and 16 kHz stereo ring reside in PSRAM (about 191 KiB total).

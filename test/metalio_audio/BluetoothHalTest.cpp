@@ -44,6 +44,10 @@ int main() {
   Serial1.inject("INQ COMPLETE\r\n");
   pump(bt);
   assert(bt.state() == State::Ready && bt.count() == 12);
+  uint8_t code = 0;
+  Serial1.inject("AT+AVRCP=2\r\n");
+  pump(bt);
+  assert(!bt.takeRemoteCode(code));
   assert(std::strcmp(bt.device(0).address, "001122AABBCC") == 0);
   assert(std::strcmp(bt.device(0).name, "Új név") == 0);
   assert(!bt.connect(12) && bt.connect(0));
@@ -51,6 +55,19 @@ int main() {
   Serial1.inject("CONNECTING\r\nCONNECT SUCCESS\r\n");
   pump(bt);
   assert(bt.state() == State::Connected);
+  Serial1.inject("AT+AVR");
+  assert(!bt.poll() && !bt.takeRemoteCode(code));
+  Serial1.inject("CP=2\r\nAT+AVRCP=3\r\nAT+AVRCP=4\r\nAT+AVRCP=5\r\n"
+                 "AT+AVRCP=99\r\nAT+AVRCP=2bad\r\nAT+AVRCP=256\r\nAT+AVRCP=\r\n");
+  assert(!bt.poll());  // remote codes don't change the connection state
+  for (uint8_t expected : {2, 3, 4, 5, 99}) {
+    assert(bt.takeRemoteCode(code) && code == expected);
+  }
+  assert(!bt.takeRemoteCode(code));
+  for (int i = 0; i < 40; ++i) Serial1.inject("AT+AVRCP=4\n");
+  assert(!bt.poll());
+  for (int i = 0; i < 40; ++i) assert(bt.takeRemoteCode(code) && code == 4);
+  assert(!bt.takeRemoteCode(code));
   // Real HAL's I2S output must not reopen UART or enable the speaker amp.
   const std::atomic<bool> cancelled{false};
   const auto commands = Serial1.sent;
@@ -63,9 +80,9 @@ int main() {
     assert(output.amplifier(false));
   }
   assert(!fake::i2sOpen && Serial1.opened && Serial1.sent == commands && bt.state() == State::Connected);
-  Serial1.inject("REMOTE DISCON\r\n");
+  Serial1.inject("AT+AVRCP=2\r\nREMOTE DISCON\r\nAT+AVRCP=4\r\n");
   pump(bt);
-  assert(bt.state() == State::Lost);
+  assert(bt.state() == State::Lost && !bt.takeRemoteCode(code));
   bt.end();
   assert(!Serial1.opened && Serial1.rxSize == 256 && !fake::speakerAmp && bt.state() == State::Off);
   assert(Serial1.sent.find("AT+RX=2\r\nAT+MODE=1\r\n") != std::string::npos);
@@ -80,6 +97,9 @@ int main() {
   Serial1.inject("CONNECT SUCCESS\r\n");
   pump(bt);
   assert(bt.state() == State::Reconnected && !bt.connect(0));
+  Serial1.inject("AT+AVRCP=2\r\n");
+  pump(bt);
+  assert(!bt.takeRemoteCode(code));
   assert(bt.useReconnected() && bt.state() == State::Connected);
   Serial1.inject("DISCONNECTED\r\n");
   pump(bt);
@@ -119,5 +139,5 @@ int main() {
   fake::boardReady = false;
   assert(!bt.scan() && bt.state() == State::Failed && !Serial1.opened);
   bt.end();
-  std::puts("BH1098 mode, scan framing, addresses, dedup/cap, connect, timeout, link loss, exclusive UART/I2S and amplifier fallback PASS");
+  std::puts("BH1098 mode, scan framing, addresses, dedup/cap, connect, timeout, link loss, exclusive UART/I2S, amplifier fallback and remote notification framing/gating/order PASS");
 }

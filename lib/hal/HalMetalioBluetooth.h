@@ -29,6 +29,9 @@ class HalMetalioBluetooth {
   size_t count() const { return devicesFound; }
   const Device& device(size_t index) const { return devices[index]; }
   bool busy() const;
+  // BH1098 notifications, not the standard AVRCP operation IDs.
+  enum class RemoteKey : uint8_t { Play = 2, Pause = 3, VolumeUp = 4, VolumeDown = 5 };
+  bool takeRemoteCode(uint8_t& code);
 
  private:
   std::array<Device, MAX_DEVICES> devices{};
@@ -39,6 +42,9 @@ class HalMetalioBluetooth {
   char line[160]{};
   size_t lineSize = 0;
   bool discardLine = false;
+  // One poll reads at most 512 bytes, so 48 slots cover a full batch.
+  std::array<uint8_t, 48> remoteCodes{};
+  size_t remoteRead = 0, remoteWrite = 0;
 
   bool send(const char* command);
   void transition(State next);

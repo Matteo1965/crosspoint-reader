@@ -62,6 +62,7 @@ void copyName(char (&out)[64], const char* input) {
 HalMetalioBluetooth::~HalMetalioBluetooth() { end(); }
 
 void HalMetalioBluetooth::transition(State next) {
+  if (next != State::Connected) remoteRead = remoteWrite = 0;
   current = next;
   started = millis();
 }
@@ -133,6 +134,13 @@ void HalMetalioBluetooth::addDevice(const char* payload) {
   if (devicesFound < devices.size()) devices[devicesFound++] = entry;
 }
 
+bool HalMetalioBluetooth::takeRemoteCode(uint8_t& code) {
+  if (current != State::Connected || remoteRead == remoteWrite) return false;
+  code = remoteCodes[remoteRead++];
+  if (remoteRead == remoteWrite) remoteRead = remoteWrite = 0;
+  return true;
+}
+
 void HalMetalioBluetooth::handleLine() {
   // Vendor protocol: confirm mode 2, discover, select a 12-digit address,
   // then wait for the explicit CONNECT SUCCESS event before routing audio.
@@ -144,6 +152,21 @@ void HalMetalioBluetooth::handleLine() {
     return std::strncmp(message, token, n) == 0 &&
            (message[n] == '\0' || message[n] == ' ' || message[n] == ':');
   };
+  // Only accept complete decimal notifications from an authorized connection.
+  if (current == State::Connected && std::strncmp(message, "AT+AVRCP=", 9) == 0) {
+    const char* number = message + 9;
+    unsigned code = 0;
+    size_t digits = 0;
+    while (*number >= '0' && *number <= '9' && digits < 3) {
+      code = code * 10 + static_cast<unsigned>(*number++ - '0');
+      ++digits;
+    }
+    while (*number == ' ') ++number;
+    if (digits && !*number && code <= 255 && remoteWrite < remoteCodes.size()) {
+      remoteCodes[remoteWrite++] = static_cast<uint8_t>(code);
+    }
+    return;
+  }
   if (current == State::ModePending && matches("SET MODE 2")) {
     transition(send("AT+INQUIRING") ? State::Scanning : State::Failed);
   } else if (current == State::Scanning && std::strncmp(message, "AT+BT:", 6) == 0) {

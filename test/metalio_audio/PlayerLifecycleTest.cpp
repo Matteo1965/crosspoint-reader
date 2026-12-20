@@ -100,7 +100,11 @@ int main(int argc, char** argv) {
   waitFor([&] { return player.state() == State::Playing; });
   assert(fake::btOutput && !fake::ampOn && player.isPaused());
   const auto framesBeforeBluetoothResume = fake::frames.load();
-  player.togglePause();
+  player.setPaused(true);
+  player.setPaused(true);
+  assert(player.isPaused());
+  player.setPaused(false);
+  player.setPaused(false);
   waitFor([&] { return fake::frames.load() > framesBeforeBluetoothResume && !player.isPaused(); });
   assert(!fake::ampOn);
   assert(player.start(longTrack, 60, true, true));
