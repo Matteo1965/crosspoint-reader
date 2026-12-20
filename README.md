@@ -137,7 +137,7 @@ See [Development quick start](#development-quick-start) below.
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-072` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-073` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open a track in the file
 browser. Playback initially uses the built-in speaker. The player displays elapsed
@@ -151,9 +151,14 @@ elapsed and total times use the smaller UI font and align with the progress
 bar and outer track icons. Manual chapter navigation saves the old
 position, starts the adjacent track at zero in the same folder and preserves
 pause, volume and Bluetooth output; there is no wrap at the folder boundaries.
-The right-side upper/lower keys increase/decrease volume, respectively; larger
-on-screen minus/plus icons provide the same volume controls, with the volume
-percentage between them and a 36 x 36 Bluetooth icon in the header. RoundedRaff Home uses
+The Audio header has a 36 x 36 logical Bluetooth icon (54 x 54 panel pixels),
+with 4-bit coverage for connected and disconnected states and a 1-bit fallback. Media controls stay in fixed
+rows; temporary status messages replace the chapter line. The right-side
+upper/lower keys increase/decrease speaker volume, while the bottom-right
+left/right capacitive keys decrease/increase it. The on-screen minus/plus
+buttons show the speaker volume between them. Bluetooth playback uses unity
+gain and displays Bluetooth instead of the local volume controls; the stored
+speaker volume is preserved. RoundedRaff Home uses
 spaced rows of two labels and adds
 Audio and Plug-ins, with a five-percent smaller book cover and a progress bar
 matching its width. Plug-ins opens the network settings if global plugin
@@ -163,7 +168,7 @@ checkpoint; if Bluetooth was selected, Play first opens the Bluetooth selector.
 Explicit exit clears auto-resume without removing the last audiobook.
 Embedded JPEG/PNG artwork takes priority (front art preferred), with
 `cover.jpg`, `cover.jpeg` or `cover.png` in the same folder as fallback.
-The existing image converters create a bounded 480 x 620 (maximum)
+The existing image converters create a bounded 512 x 660 (maximum)
 thumbnail on SD before playback starts, with a 1-bit fallback and, when
 conversion succeeds, an appended 8-bit grayscale copy. Metalio displays the
 artwork with its native 16-level image waveform where available, composited
@@ -199,8 +204,8 @@ Headset Play and Pause set explicit playback states. The BH1098
 notifications observed with EarFun Tune Pro are 2 (Play), 3 (Pause),
 5 (next chapter), and 4 (previous chapter). Holding volume up/down
 for two seconds sends next/previous on that headset. Short volume
-presses work on the headset itself; the player percentage shows its
-own independent PCM gain. Chapter commands use the same adjacent-track
+presses work on the headset itself. Bluetooth playback uses unity PCM gain
+and keeps the saved speaker setting unchanged. Chapter commands use the same adjacent-track
 navigation as the touch controls, keep the Bluetooth route and preserve pause.
 Unknown codes are ignored; the temporary 071 SD trace is no longer written.
 The chip command sequence follows the vendor's

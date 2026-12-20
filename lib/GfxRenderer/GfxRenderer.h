@@ -165,9 +165,18 @@ class GfxRenderer {
   mutable uint8_t* grayInk_ = nullptr;
   mutable uint8_t* grayImage_ = nullptr;  // the packed 16-level image handed to the display
   mutable bool grayFrameActive_ = false;
+#if HU_METALIO_MP3
+  struct Gray4Mask {
+    const uint8_t* source;
+    const uint8_t* ink;
+    int logicalSize;
+    int physicalSize;
+  };
+  mutable const Gray4Mask* gray4Mask_ = nullptr;
+#endif
   mutable bool grayLevelsApplied_ = false;  // the panel has been given kGrayUiLevels
   // Show the framebuffer and the recorded levels as one 16-level image.
-  bool displayGrayFrame(HalDisplay::RefreshMode refreshMode) const;
+  bool displayGrayFrame(HalDisplay::RefreshMode refreshMode, bool nativeTone = false) const;
   // Record the 8-bit gray copy stored after a thumbnail's 1-bit bitmap, if any.
   void recordBitmapGray(const Bitmap& bitmap, int x, int y, float scale, bool isScaled, int cropPixX,
                         int cropPixY) const;
@@ -426,6 +435,24 @@ class GfxRenderer {
   }
 #endif
 #if CROSSPOINT_GRAY_UI
+#if HU_METALIO_MP3
+  // Substitute a native 4-bit ink mask for one SDK bitmap during a synchronous draw.
+  class ScopedGray4Mask {
+    const GfxRenderer& renderer;
+    const Gray4Mask mask;
+    const Gray4Mask* previous;
+
+   public:
+    ScopedGray4Mask(const GfxRenderer& renderer, const uint8_t* source, const uint8_t* ink, int logicalSize,
+                    int physicalSize)
+        : renderer(renderer), mask{source, ink, logicalSize, physicalSize}, previous(renderer.gray4Mask_) {
+      renderer.gray4Mask_ = &mask;
+    }
+    ~ScopedGray4Mask() { renderer.gray4Mask_ = previous; }
+    ScopedGray4Mask(const ScopedGray4Mask&) = delete;
+    ScopedGray4Mask& operator=(const ScopedGray4Mask&) = delete;
+  };
+#endif
   // Draw a 1-bit mask (row-major, MSB first, natural orientation) scaled to
   // width x height at (x, y). `inkIsZero` says which bit value is ink; black
   // false draws the ink white. Scaling is bilinear, so curves and diagonals
@@ -582,6 +609,10 @@ class GfxRenderer {
   bool beginGrayFrame() const;
   void endGrayFrame() const { grayFrameActive_ = false; }
   bool isGrayFrame() const { return grayFrameActive_; }
+#if HU_METALIO_MP3
+  // Preserve all 16 ink levels with the panel's native waveform, even without cover art.
+  bool displayNativeGrayFrame(HalDisplay::RefreshMode refreshMode = HalDisplay::FAST_REFRESH) const;
+#endif
   // Show a still picture in the panel's 16 levels, placed as drawBitmap()
   // places it, in one clean frame of the panel's own table (smooth levels; a
   // still does not mind that they pass through black). The levels come from

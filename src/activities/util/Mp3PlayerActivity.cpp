@@ -2,13 +2,13 @@
 #include "Mp3PlayerActivity.h"
 
 #include "Mp3PlayerIcons.h"
+#include "Mp3PlayerLayout.h"
 
 #include <Bitmap.h>
 #include <HalStorage.h>
 #include <I18n.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 #include <utility>
 
@@ -183,6 +183,7 @@ void Mp3PlayerActivity::primary() {
 }
 
 void Mp3PlayerActivity::changeVolume(int delta) {
+  if (bluetoothOutput) return;
   const auto prior = player.volume();
   player.changeVolume(delta);
   if (player.volume() != prior) Mp3PlaybackStore::saveVolume(player.volume());
@@ -378,8 +379,8 @@ void Mp3PlayerActivity::loop() {
   } else if (mappedInput.wasReleased(Button::Confirm)) {
     primary();
   }
-  if (mappedInput.wasReleased(Button::Left) || mappedInput.wasReleased(Button::Down)) changeVolume(-5);
-  if (mappedInput.wasReleased(Button::Right) || mappedInput.wasReleased(Button::Up)) changeVolume(5);
+  const int volumeStep = mappedInput.audioVolumeStep();
+  if (volumeStep != 0) changeVolume(5 * volumeStep);
   const auto current = player.state();
   if (current == MetalioMp3Player::State::Finished && !handledFinish) {
     advance();
@@ -469,8 +470,17 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
     buildBluetoothScreen(screen);
     return;
   }
-  catalogScreenHeader(screen, renderer, tr(STR_MP3_PLAYER),
-                      bluetoothOutput ? mp3Icons::Bluetooth : mp3Icons::BluetoothOff, BLUETOOTH);
+  const auto& bluetoothIcon = bluetoothOutput ? mp3Icons::Bluetooth : mp3Icons::BluetoothOff;
+#if CROSSPOINT_GRAY_UI
+  {
+    const GfxRenderer::ScopedGray4Mask grayIcon(renderer, bluetoothIcon.data,
+                                               bluetoothOutput ? mp3Icons::BluetoothGray4 : mp3Icons::BluetoothOffGray4,
+                                               mp3Icons::BluetoothSize, mp3Icons::BluetoothGraySize);
+    catalogScreenHeader(screen, renderer, tr(STR_MP3_PLAYER), bluetoothIcon, BLUETOOTH);
+  }
+#else
+  catalogScreenHeader(screen, renderer, tr(STR_MP3_PLAYER), bluetoothIcon, BLUETOOTH);
+#endif
   const auto& theme = screen.theme();
   const auto state = player.state();
   const char* statusLabel = tr(STR_MP3_READY);
@@ -502,9 +512,17 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   const bool compact = screen.body().height < 320;
   const int16_t gap = theme.spaceSm;
   const bool spacious = screen.body().height >= 540;
-  const int16_t chapterGap = spacious ? 3 * gap : gap;
-  const int16_t timeGap = spacious ? 4 * gap : gap;
   const int16_t controlGap = spacious ? 0 : gap;
+  auto timeStyle = theme.smallText;
+  timeStyle.maxLines = 1;
+  const int16_t timeLine = screen.target().lineHeight(timeStyle.font);
+  const auto controls = Mp3PlayerLayout::reserve(screen, line, timeLine, theme.rowHeight, gap, controlGap);
+  const auto& band = controls.volume;
+  const auto& seekBand = controls.media;
+  auto progressBand = controls.progress;
+  const auto& timeBand = controls.time;
+  const auto& chapterBand = controls.chapter;
+
   const char* heading = hasAlbum ? tags.album.data() : track;
   style.bold = true;
   const int16_t titleLines =
@@ -515,12 +533,8 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   if (hasArtist) screen.target().text(screen.takeTop(line, gap), tags.artist.data(), style);
   style.bold = false;
 
-  // Reserve the exact control bands and their gaps before fitting the cover.
-  // Normal playback and pause share the same layout; exceptional states keep a status line.
-  const int controlHeight = (1 + (hasAlbum ? 1 : 0) + (statusLabel ? 1 : 0)) * line +
-                            2 * theme.rowHeight + 12 + (hasAlbum ? chapterGap : 0) +
-                            (statusLabel ? gap : 0) + timeGap + 2 * controlGap + gap;
-  const int coverHeight = int(screen.body().height) - controlHeight - gap;
+  // The remaining area is reserved for art; preserve its aspect ratio.
+  const int coverHeight = screen.body().height;
   coverRect = {};
   if (artwork.hasCover() && coverHeight >= 60) {
     HalFile cover;
@@ -532,8 +546,8 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
           const float ratio = std::min({1.0f, float(screen.body().width) / width, float(coverHeight) / height});
           width = std::max(1, int(width * ratio));
           height = std::max(1, int(height * ratio));
-          const auto band = screen.takeTop(static_cast<int16_t>(height), gap);
-          coverRect = fui::Rect{static_cast<int16_t>(band.x + (band.width - width) / 2), band.y,
+          const auto coverBand = screen.body();
+          coverRect = fui::Rect{static_cast<int16_t>(coverBand.x + (coverBand.width - width) / 2), coverBand.y,
                                 static_cast<int16_t>(width), static_cast<int16_t>(height)};
           // Also keep the framebuffer preview for fallback and screenshots.
           if (!renderer.drawBitmap(bitmap, coverRect.x, coverRect.y, coverRect.width, coverRect.height)) {
@@ -543,8 +557,7 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
       }
     }
   }
-  if (hasAlbum) screen.target().text(screen.takeTop(line, chapterGap), track, style);
-  if (statusLabel) screen.target().text(screen.takeTop(line, gap), statusLabel, style);
+  if (hasAlbum && !statusLabel && chapterBand.height > 0) screen.target().text(chapterBand, track, style);
   style.maxLines = 1;
   const uint32_t sec = player.elapsedSeconds();
   const uint32_t total = player.durationSeconds();
@@ -557,10 +570,6 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   if (total) format(duration, sizeof(duration), total);
   else snprintf(duration, sizeof(duration), "--:--:--");
 
-  // Keep the 067 vertical budget so the cover and control rows do not move.
-  const auto timeBand = screen.takeTop(line, timeGap);
-  auto progressBand = screen.takeTop(12, controlGap);
-  const auto seekBand = screen.takeTop(theme.rowHeight, controlGap);
   const int16_t iconSize = std::max(1, std::min({32, int(seekBand.height) - 4, seekBand.width / 5 - 4}));
   const auto mediaSlot = [&](int slot) {
     const int16_t x = seekBand.x + seekBand.width * slot / 5;
@@ -577,21 +586,13 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   progressBand.x = left;
   progressBand.width = std::max(0, int(right) - left);
 
-  // The target uses logical coordinates. Move the smaller time line's center
-  // 16 physical pixels down, clamped to the available space above the bar.
-  auto timeStyle = theme.smallText;
-  timeStyle.maxLines = 1;
-  const int16_t timeLine = screen.target().lineHeight(timeStyle.font);
-  const int timeShift = static_cast<int>(std::lround(16.0f / renderer.uiScale()));
-  const int availableTime = progressBand.y - timeBand.y;
-  if (timeLine > 0 && availableTime >= timeLine && progressBand.width > 0) {
-    const int16_t timeY = timeBand.y +
-                         std::clamp((timeBand.height - timeLine) / 2 + timeShift, 0, availableTime - timeLine);
+  // Use the reserved small-font band just above the fixed progress bar.
+  if (timeBand.height >= timeLine && timeLine > 0 && progressBand.width > 0) {
     const int16_t half = progressBand.width / 2;
     timeStyle.align = fui::TextAlign::Left;
-    screen.target().text(fui::Rect{left, timeY, half, timeLine}, elapsed, timeStyle);
+    screen.target().text(fui::Rect{left, timeBand.y, half, timeLine}, elapsed, timeStyle);
     timeStyle.align = fui::TextAlign::Right;
-    screen.target().text(fui::Rect{static_cast<int16_t>(left + half), timeY,
+    screen.target().text(fui::Rect{static_cast<int16_t>(left + half), timeBand.y,
                                   static_cast<int16_t>(progressBand.width - half), timeLine}, duration, timeStyle);
   }
   fui::ProgressBarProps progress;
@@ -619,23 +620,41 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   mediaButton(3, mp3Icons::Forward, SEEK, 30, playing);
   mediaButton(4, mp3Icons::Next, TRACK, 1, canChangeTrack);
 
-  char volumeText[64];
-  snprintf(volumeText, sizeof(volumeText), "%s: %u%%", tr(STR_MP3_VOLUME), static_cast<unsigned>(player.volume()));
-  const auto band = screen.takeTop(theme.rowHeight, theme.spaceSm);
-  const int16_t sideWidth = (band.width - 2 * theme.spaceSm) / 4;
-  const int16_t middleWidth = band.width - 2 * (sideWidth + theme.spaceSm);
-  fui::ButtonProps volumeButton;
-  volumeButton.icon = mp3Icons::Minus;
-  volumeButton.iconSize = std::max(1, std::min({36, int(band.height) - 4, int(sideWidth) - 8}));
-  volumeButton.action = VOLUME;
-  volumeButton.value = -5;
-  screen.button(volumeButton, fui::Rect{band.x, band.y, sideWidth, band.height});
-  screen.target().text(fui::Rect{static_cast<int16_t>(band.x + sideWidth + theme.spaceSm),
-                                  band.y, middleWidth, band.height}, volumeText, style);
-  volumeButton.icon = mp3Icons::Plus;
-  volumeButton.value = 5;
-  screen.button(volumeButton, fui::Rect{static_cast<int16_t>(band.x + band.width - sideWidth),
-                                       band.y, sideWidth, band.height});
+  if (bluetoothOutput) {
+    screen.target().text(band, tr(STR_MP3_BT), style);
+  } else {
+    char volumeText[64];
+    snprintf(volumeText, sizeof(volumeText), "%s: %u%%", tr(STR_MP3_VOLUME), static_cast<unsigned>(player.volume()));
+    const int16_t sideWidth = (band.width - 2 * theme.spaceSm) / 4;
+    const int16_t middleWidth = band.width - 2 * (sideWidth + theme.spaceSm);
+    fui::ButtonProps volumeButton;
+    volumeButton.icon = mp3Icons::Minus;
+    volumeButton.iconSize = std::max(1, std::min({36, int(band.height) - 4, int(sideWidth) - 8}));
+    volumeButton.action = VOLUME;
+    volumeButton.value = -5;
+    screen.button(volumeButton, fui::Rect{band.x, band.y, sideWidth, band.height});
+    screen.target().text(fui::Rect{static_cast<int16_t>(band.x + sideWidth + theme.spaceSm),
+                                    band.y, middleWidth, band.height}, volumeText, style);
+    volumeButton.icon = mp3Icons::Plus;
+    volumeButton.value = 5;
+    screen.button(volumeButton, fui::Rect{static_cast<int16_t>(band.x + band.width - sideWidth),
+                                         band.y, sideWidth, band.height});
+  }
+
+  // The fixed chapter band is outside the native grayscale cover rectangle.
+  if (statusLabel && chapterBand.height >= timeLine && timeLine > 0) {
+    fui::PopupProps popup;
+    popup.message = statusLabel;
+    popup.text = theme.smallText;
+    popup.text.align = fui::TextAlign::Center;
+    popup.text.maxLines = 1;
+    popup.styles = theme.popup;
+    popup.styles.normal.border = fui::Paint::solid(fui::Color::Black);
+    popup.styles.normal.borderWidth = 1;
+    const int16_t paddingY = std::min<int16_t>(gap, (chapterBand.height - timeLine) / 2);
+    popup.padding = fui::Insets{paddingY, gap, paddingY, gap};
+    fui::popup(screen.frame(), chapterBand, popup);
+  }
 }
 
 void Mp3PlayerActivity::render(RenderLock&&) {
@@ -645,7 +664,8 @@ void Mp3PlayerActivity::render(RenderLock&&) {
   const char* primaryLabel = state == MetalioMp3Player::State::Starting ? "" :
       (state == MetalioMp3Player::State::Playing && !player.isPaused() ? tr(STR_MP3_PAUSE) : tr(STR_MP3_PLAY));
   const auto labels = bluetoothPanel ? mappedInput.mapLabels(tr(STR_MP3_BT_SPEAKER), "", "<", ">") :
-                                         mappedInput.mapLabels(tr(STR_BACK), primaryLabel, "-", "+");
+                                         mappedInput.mapLabels(tr(STR_BACK), primaryLabel, bluetoothOutput ? "" : "-",
+                                                               bluetoothOutput ? "" : "+");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 #if CROSSPOINT_GRAY_UI
   if (coverRect.width > 0 && coverRect.height > 0) {
@@ -659,6 +679,10 @@ void Mp3PlayerActivity::render(RenderLock&&) {
         return;
       }
     }
+  }
+  if (!bluetoothPanel && renderer.displayNativeGrayFrame()) {
+    nativeCoverShown = false;
+    return;
   }
 #endif
   nativeCoverShown = false;

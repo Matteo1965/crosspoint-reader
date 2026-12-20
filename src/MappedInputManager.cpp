@@ -9,6 +9,9 @@
 #include <cstdlib>
 
 #include "CrossPointSettings.h"
+#if HU_METALIO_MP3
+#include "MetalioVolumeKeys.h"
+#endif
 #include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
 
@@ -225,6 +228,23 @@ MappedInputManager::Button MappedInputManager::mapScreenDirection(const Button b
       SETTINGS.frontButtonFollowOrientation ? static_cast<uint8_t>(renderer.getOrientation()) : 0;
   return directions[orientation][direction];
 }
+
+#if HU_METALIO_MP3
+int MappedInputManager::audioVolumeStep() const {
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  if (BoardConfig::isMetalioEInk4Plus()) {
+    constexpr uint8_t up = 1u << HalGPIO::BTN_UP;
+    constexpr uint8_t down = 1u << HalGPIO::BTN_DOWN;
+    uint8_t side = sidePageReleased;
+    if (remoteInput.button == RemoteButton::Next) side |= up;
+    if (remoteInput.button == RemoteButton::Previous) side |= down;
+    return MetalioVolumeKeys::releaseStep(side, bottomPageReleased, up, down);
+  }
+#endif
+  return int(wasReleased(Button::Right) || wasReleased(Button::Up)) -
+         int(wasReleased(Button::Left) || wasReleased(Button::Down));
+}
+#endif
 
 bool MappedInputManager::isBottomOnlyPageEdge(Button button, bool press) const {
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS

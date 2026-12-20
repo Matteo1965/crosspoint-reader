@@ -54,3 +54,9 @@ g++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread -DHU_METALIO_MP3=1 -DMAX_WIDTH
 g++ -std=c++20 -O2 -Wall -Wextra -Werror -DHU_METALIO_MP3=1 -Ilib/hal -Itest/metalio_audio/stubs \
   lib/hal/HalMetalioBluetooth.cpp lib/hal/HalMetalioSpeaker.cpp test/metalio_audio/BluetoothHalTest.cpp -o "$tmp/bt-hal-test"
 "$tmp/bt-hal-test"
+
+python3 test/metalio_audio/generate_bluetooth_icons.py --check
+sdk_ui=${FREEINK_UI_INCLUDE:-freeink-sdk/libs/ui/FreeInkUI/include}
+g++ -std=c++20 -O2 -Wall -Wextra -Werror -isystem "$sdk_ui" -Isrc/activities/util -Isrc \
+  test/metalio_audio/Mp3PlayerLayoutTest.cpp -o "$tmp/layout-test"
+"$tmp/layout-test"

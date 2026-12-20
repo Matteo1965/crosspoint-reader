@@ -237,7 +237,7 @@ MetalioMp3Player::State MetalioMp3Player::feed() {
       vTaskDelay(pdMS_TO_TICKS(5));
       continue;
     }
-    const int32_t v = level.load();
+    const int32_t v = bluetoothOutput ? 100 : level.load();
     const int32_t gain = v * v * 65536 / 10000;
     for (size_t i = 0; i < n * 2; ++i) {
       buffers->wide[i] = static_cast<int32_t>(buffers->ring[index * 2 + i]) * gain;

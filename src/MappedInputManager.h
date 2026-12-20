@@ -92,6 +92,9 @@ class MappedInputManager {
   bool wasPressed(Button button) const;
   bool wasReleased(Button button) const;
   bool isBottomOnlyPageEdge(Button button, bool press) const;
+#if HU_METALIO_MP3
+  int audioVolumeStep() const;
+#endif
   // One-shot threshold event while the button is down; consumes its release.
   bool wasLongPressed(Button button, unsigned long thresholdMs) const;
   bool consumeSuppressedRelease() const;

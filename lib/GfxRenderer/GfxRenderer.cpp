@@ -885,7 +885,7 @@ void GfxRenderer::recordBitmapGray(const Bitmap& bitmap, const int x, const int 
   }
 }
 
-bool GfxRenderer::displayGrayFrame(const HalDisplay::RefreshMode refreshMode) const {
+bool GfxRenderer::displayGrayFrame(const HalDisplay::RefreshMode refreshMode, const bool nativeTone) const {
 #if CROSSPOINT_GRAY_UI_FULL_TONE
   const auto shown = [](const uint8_t ink) { return ink; };
 #else
@@ -910,7 +910,8 @@ bool GfxRenderer::displayGrayFrame(const HalDisplay::RefreshMode refreshMode) co
                                            15,
                                            15};
   const bool inverted = display.isInverted();
-  const auto shown = [inverted](const uint8_t ink) {
+  const auto shown = [inverted, nativeTone](const uint8_t ink) {
+    if (nativeTone) return ink;
     return inverted ? static_cast<uint8_t>(15 - kEdgeInk[15 - ink]) : kEdgeInk[ink];
   };
 #endif
@@ -947,8 +948,18 @@ bool GfxRenderer::displayGrayFrame(const HalDisplay::RefreshMode refreshMode) co
     }
   }
   // FAST drives the pixels that changed; the cleanup modes drive every pixel.
-  return display.displayGray16Image(grayImage_, refreshMode == HalDisplay::FAST_REFRESH, fadingFix);
+  if (nativeTone && grayLevelsApplied_) display.setGray16Levels(nullptr);
+  const bool shownFrame = display.displayGray16Image(grayImage_, refreshMode == HalDisplay::FAST_REFRESH, fadingFix);
+  if (nativeTone && grayLevelsApplied_) display.setGray16Levels(kGrayUiLevels);
+  return shownFrame;
 }
+
+#if HU_METALIO_MP3
+bool GfxRenderer::displayNativeGrayFrame(HalDisplay::RefreshMode refreshMode) const {
+  if (!grayFrameActive_) return false;
+  return displayGrayFrame(applyPromotedRefresh(refreshMode), true);
+}
+#endif
 
 bool GfxRenderer::displayGray16Bitmap(const Bitmap& bitmap, int x, int y, int maxWidth, int maxHeight,
                                       const float cropX, const float cropY, const bool composeUi,
@@ -2197,6 +2208,27 @@ void GfxRenderer::plotCoverage(const int x, const int y, const bool black, const
 
 void GfxRenderer::drawMask(const uint8_t* bits, const int srcWidth, const int srcHeight, const bool inkIsZero, int x,
                            int y, int width, int height, const bool black) const {
+#if HU_METALIO_MP3
+  if (grayFrameActive_ && !_stripActive && gray4Mask_ && bits == gray4Mask_->source && !inkIsZero &&
+      srcWidth == gray4Mask_->logicalSize && srcHeight == srcWidth) {
+    int px = x, py = y, pw = width, ph = height;
+    physicalRect(px, py, pw, ph);
+    const int size = gray4Mask_->physicalSize;
+    if (pw == size && ph == size) {
+      const PhysicalScope off(*this);
+      const int stride = (size + 1) / 2;
+      for (int row = 0; row < size; ++row) {
+        for (int col = 0; col < size; ++col) {
+          const uint8_t packed = gray4Mask_->ink[row * stride + col / 2];
+          const int ink = (col & 1) ? packed & 15 : packed >> 4;
+          // Round upward so the renderer's integer blend preserves the exact nibble on white.
+          if (ink) plotCoverage(px + col, py + row, black, (ink * 256 + 14) / 15);
+        }
+      }
+      return;
+    }
+  }
+#endif
   if (uiScaleActive_) {
     const PhysicalScope off(*this);
     spRect(x, y, width, height);
