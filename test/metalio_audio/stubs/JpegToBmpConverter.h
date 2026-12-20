@@ -7,7 +7,7 @@ inline unsigned jpegCalls = 0, pngCalls = 0, grayCalls = 0;
 inline bool writeCover(HalFile& source, HalFile& out, int width, int height, char type) {
   unsigned char sig[3];
   assert(source.read(sig, sizeof(sig)) == sizeof(sig));
-  assert(width == 440 && height == 660);
+  assert(width == 466 && height == 700);
   assert((type == 'J' || type == 'j') ? (sig[0] == 0xff && sig[1] == 0xd8) : sig[0] == 137);
   return out.write(&type, 1) == 1;
 }

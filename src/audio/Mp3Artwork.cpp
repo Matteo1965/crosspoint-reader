@@ -15,8 +15,8 @@ namespace {
 constexpr char SOURCE_PATH[] = "/.crosspoint/audio/.mp3-player-cover-source.tmp";
 constexpr size_t CHUNK = 4096;
 constexpr size_t MAX_PROBE = 128 * 1024;
-constexpr int ARTWORK_MAX_WIDTH = 512;
-constexpr int ARTWORK_MAX_HEIGHT = 660;
+constexpr int ARTWORK_MAX_WIDTH = 552;
+constexpr int ARTWORK_MAX_HEIGHT = 700;
 using Mp3Metadata::ImageFormat;
 
 void removeIfPresent(const char* path) {

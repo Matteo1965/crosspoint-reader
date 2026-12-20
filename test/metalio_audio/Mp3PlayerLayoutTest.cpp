@@ -48,19 +48,27 @@ int main() {
   fui::Screen<8> screen(frame, theme);
   screen.setContentMargin({107, 4, 40, 4});
   const auto body = screen.body();
-  const auto controls = Mp3PlayerLayout::reserve(screen, 27, 20, 62, 4, 0);
+  const auto controls = Mp3PlayerLayout::reserve(screen, 27, 20, 62, 4, 0, 7);
   assert(controls.volume.bottom() == body.bottom() - 4);
   assert(controls.media.bottom() == controls.volume.y);
-  assert(controls.progress.bottom() == controls.media.y);
+  assert(controls.progress.bottom() == controls.media.y - 7);
   assert(controls.time.bottom() == controls.progress.y - 4);
   assert(controls.chapter.bottom() == controls.time.y - 4);
   assert(screen.body().bottom() == controls.chapter.y - 4);
   const int oldCover = body.height - 2 * (27 + 4) - (2 * 27 + 2 * 62 + 12 + 3 * 4 + 4 * 4 + 4) - 4;
   screen.takeTop(27, 4);
   screen.takeTop(27, 4);
-  assert(screen.body().height - oldCover == 27);
+  assert(screen.body().height - oldCover == 20);
+  assert(screen.body().height == 396);  // ~594 panel pixels at 1.5x scale
   screen.takeTop(27, 4);
   assert(screen.body().bottom() == controls.chapter.y - 4);
+  const fui::Rect shortCover{110, screen.body().y, 220, 180};
+  const auto attached = Mp3PlayerLayout::chapterForCover(controls.chapter, shortCover, 4);
+  assert(attached.y == shortCover.bottom() + 4);
+  assert(attached.height == controls.chapter.height && attached.bottom() <= controls.time.y);
+  const fui::Rect fullCover{screen.body().x, screen.body().y, screen.body().width, screen.body().height};
+  assert(Mp3PlayerLayout::chapterForCover(controls.chapter, fullCover, 4).y == controls.chapter.y);
+  assert(Mp3PlayerLayout::chapterForCover(controls.chapter, {}, 4).y == controls.chapter.y);
 
   constexpr uint8_t up = 1u << 3, down = 1u << 4;
   using MetalioVolumeKeys::releaseStep;

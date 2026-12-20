@@ -9,6 +9,7 @@
 #include <I18n.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <utility>
 
@@ -516,12 +517,13 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   auto timeStyle = theme.smallText;
   timeStyle.maxLines = 1;
   const int16_t timeLine = screen.target().lineHeight(timeStyle.font);
-  const auto controls = Mp3PlayerLayout::reserve(screen, line, timeLine, theme.rowHeight, gap, controlGap);
+  // UI coordinates are logical; the extra 10 panel pixels are rounded to the nearest logical pixel.
+  const auto progressGap = static_cast<int16_t>(std::lround(10.0f / renderer.uiScale()));
+  const auto controls = Mp3PlayerLayout::reserve(screen, line, timeLine, theme.rowHeight, gap, controlGap, progressGap);
   const auto& band = controls.volume;
   const auto& seekBand = controls.media;
   auto progressBand = controls.progress;
   const auto& timeBand = controls.time;
-  const auto& chapterBand = controls.chapter;
 
   const char* heading = hasAlbum ? tags.album.data() : track;
   style.bold = true;
@@ -557,6 +559,7 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
       }
     }
   }
+  const auto chapterBand = Mp3PlayerLayout::chapterForCover(controls.chapter, coverRect, gap);
   if (hasAlbum && !statusLabel && chapterBand.height > 0) screen.target().text(chapterBand, track, style);
   style.maxLines = 1;
   const uint32_t sec = player.elapsedSeconds();
@@ -641,7 +644,7 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
                                          band.y, sideWidth, band.height});
   }
 
-  // The fixed chapter band is outside the native grayscale cover rectangle.
+  // Replace the chapter text immediately below the cover, without moving the controls.
   if (statusLabel && chapterBand.height >= timeLine && timeLine > 0) {
     fui::PopupProps popup;
     popup.message = statusLabel;

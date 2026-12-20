@@ -104,7 +104,8 @@ int main(int argc, char** argv) {
   fake::peak = 0;
   assert(player.start(path, 0, false, true));
   waitFor([&] { return player.state() == State::Finished; });
-  assert(fake::peak == speakerPeak / speakerGain * 65536u && player.volume() == 35);
+  constexpr uint32_t bluetoothGain = 80 * 80 * 65536 / 10000;
+  assert(fake::peak == speakerPeak / speakerGain * bluetoothGain && player.volume() == 35);
   checkReleased(player);
   fake::peak = 0;
   assert(player.start(path));
