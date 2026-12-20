@@ -143,8 +143,10 @@ static std::string adjacentTrack(const std::string& path, bool forward) {
 
 std::string nextTrack(const std::string& path) { return adjacentTrack(path, true); }
 std::string previousTrack(const std::string& path) { return adjacentTrack(path, false); }
-ChapterPage chapterPage(const std::string& path, const std::string& anchor, PageDirection direction) {
+ChapterPage chapterPage(const std::string& path, const std::string& anchor, PageDirection direction, size_t limit) {
   ChapterPage page;
+  limit = std::min(limit, CHAPTER_PAGE_SIZE);
+  if (!limit) return page;
   const auto slash = path.find_last_of('/');
   const std::string folder = slash == std::string::npos ? "/" : path.substr(0, slash + 1);
   auto dir = Storage.open(folder.c_str());
@@ -168,9 +170,9 @@ ChapterPage chapterPage(const std::string& path, const std::string& anchor, Page
     }
     size_t i = 0;
     while (i < page.count && comesFirst(page.names[i], entry)) ++i;
-    if (page.count == CHAPTER_PAGE_SIZE) overflow = true;
-    if (i == CHAPTER_PAGE_SIZE) continue;
-    if (page.count < CHAPTER_PAGE_SIZE) ++page.count;
+    if (page.count == limit) overflow = true;
+    if (i == limit) continue;
+    if (page.count < limit) ++page.count;
     std::rotate(page.names.begin() + i, page.names.begin() + page.count - 1, page.names.begin() + page.count);
     page.names[i] = entry;
   }

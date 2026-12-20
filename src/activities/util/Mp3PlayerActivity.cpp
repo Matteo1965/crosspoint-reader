@@ -386,9 +386,20 @@ void Mp3PlayerActivity::closeChapters() {
   requestUpdate();
 }
 
+size_t Mp3PlayerActivity::chapterPageSize() const {
+  const auto orientation = renderer.getOrientation();
+  const bool landscape = orientation == GfxRenderer::Orientation::LandscapeClockwise ||
+                         orientation == GfxRenderer::Orientation::LandscapeCounterClockwise;
+  return landscape ? Mp3PlaybackStore::CHAPTER_LANDSCAPE_PAGE_SIZE : Mp3PlaybackStore::CHAPTER_PAGE_SIZE;
+}
+
 void Mp3PlayerActivity::chapterAction(int value) {
   using Mp3PlaybackStore::PageDirection;
   if (bluetoothPanel) return;
+  if (chapterPanel && chapterRowsPerPage != chapterPageSize()) {
+    closeChapters();
+    return;
+  }
   if (value >= 0) {
     if (!chapterPanel || static_cast<size_t>(value) >= chapters.count) return;
     if (chapters.names[value] == title) {
@@ -408,14 +419,16 @@ void Mp3PlayerActivity::chapterAction(int value) {
   const bool next = chapterPanel && value == CHAPTER_NEXT && chapters.hasNext;
   if (!opening && !previous && !next) return;
   const auto& anchor = opening ? title : previous ? chapters.names[0] : chapters.names[chapters.count - 1];
-  auto page = Mp3PlaybackStore::chapterPage(path, anchor, opening ? PageDirection::FromAnchor :
-                                                        previous ? PageDirection::Before : PageDirection::After);
+  const size_t limit = chapterPageSize();
+  const auto direction = opening ? PageDirection::FromAnchor : previous ? PageDirection::Before : PageDirection::After;
+  auto page = Mp3PlaybackStore::chapterPage(path, anchor, direction, limit);
   if (!opening && page.count == 0) return;
   {
     RenderLock lock;
     closeRouting();
     mappedInput.discardBufferedTouch();
     chapters = std::move(page);
+    chapterRowsPerPage = limit;
     chapterPanel = true;
     nativeCoverShown = false;
   }
@@ -437,6 +450,10 @@ void Mp3PlayerActivity::loop() {
     return;
   }
   pollBluetooth();
+  if (chapterPanel && chapterRowsPerPage != chapterPageSize()) {
+    closeChapters();
+    return;
+  }
   const auto route = routeTouch(mappedInput);
   if (route.routed && app.invalidated()) requestUpdate();
   if (route) return;
@@ -542,6 +559,7 @@ void Mp3PlayerActivity::buildBluetoothScreen(UiScreen& screen) {
 void Mp3PlayerActivity::buildChapterScreen(UiScreen& screen) {
   coverRect = {};
   catalogScreenHeader(screen, renderer, tr(STR_SELECT_CHAPTER));
+  if (chapterRowsPerPage != chapterPageSize()) return;
   const auto& theme = screen.theme();
   screen.insetContent(fui::Insets{theme.spaceSm, theme.spaceSm, 0, theme.spaceSm});
   if (!chapters.count) {
@@ -549,15 +567,16 @@ void Mp3PlayerActivity::buildChapterScreen(UiScreen& screen) {
     return;
   }
   const int16_t gap = theme.spaceSm;
-  const auto navigation = screen.takeBottom(theme.rowHeight, gap);
+  const auto navigation = screen.takeBottom(Mp3PlayerLayout::chapterNavigationHeight(theme.rowHeight), gap);
   fui::ButtonProps button;
   button.action = CHAPTER;
-  button.label = "<";
+  button.icon = mp3Icons::PagePrevious;
+  button.iconSize = Mp3PlayerLayout::chapterArrowSize(navigation.height);
   button.value = CHAPTER_PREV;
   button.enabled = chapters.hasPrevious;
   const int16_t half = (navigation.width - gap) / 2;
   screen.button(button, fui::Rect{navigation.x, navigation.y, half, navigation.height});
-  button.label = ">";
+  button.icon = mp3Icons::PageNext;
   button.value = CHAPTER_NEXT;
   button.enabled = chapters.hasNext;
   screen.button(button, fui::Rect{static_cast<int16_t>(navigation.x + half + gap), navigation.y, half,
@@ -577,7 +596,7 @@ void Mp3PlayerActivity::buildChapterScreen(UiScreen& screen) {
   list.count = chapters.count;
   list.action = CHAPTER;
   list.inputMask = fui::InputDefault;
-  list.rowHeight = std::min<int>(theme.rowHeight, screen.body().height / int(Mp3PlaybackStore::CHAPTER_PAGE_SIZE));
+  list.rowHeight = Mp3PlayerLayout::chapterRowHeight(screen.body().height, theme.rowHeight, chapterRowsPerPage);
   list.rowGap = 0;
   list.rowPaddingY = 0;
   list.scrollIndicator = false;

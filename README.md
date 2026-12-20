@@ -137,7 +137,7 @@ See [Development quick start](#development-quick-start) below.
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-076` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-077` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open a track in the file
 browser. Playback initially uses the built-in speaker. The player displays elapsed
@@ -152,8 +152,10 @@ bar and outer track icons, inset by approximately 10 panel pixels per side.
 Manual chapter navigation saves the old position, starts the adjacent track at zero in the same folder and preserves
 pause, volume and Bluetooth output; there is no wrap at the folder boundaries.
 Tap the chapter or status line beneath the cover (or Select Chapter when
-no album is present) to list up to five MP3 filenames per page in natural
-order, starting with the current chapter. The current chapter is highlighted,
+no album is present) to list up to ten MP3 filenames per portrait page
+(or five in landscape) in natural order, starting with the current chapter.
+Larger chevrons page through the list. Rotating between portrait and landscape
+closes the list without stopping playback; reopen it for the new page size. The current chapter is highlighted,
 with its duration if known. Other durations are not indexed. Use the arrows
 or navigation keys to browse the folder; once indexing is complete, tap a
 different chapter to start it from the beginning with the same output and

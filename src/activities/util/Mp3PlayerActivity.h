@@ -34,6 +34,7 @@ class Mp3PlayerActivity final : public Activity, private UiAppHost {
   bool bluetoothPanel = false;
   bool chapterPanel = false;
   Mp3PlaybackStore::ChapterPage chapters;
+  size_t chapterRowsPerPage = 0;
   bool bluetoothOutput = false;
   uint32_t outputPosition = 0;
   bool outputPaused = false;
@@ -64,6 +65,7 @@ class Mp3PlayerActivity final : public Activity, private UiAppHost {
   void resumeBluetooth();
   void bluetoothAction(int value);
   void buildBluetoothScreen(UiScreen& screen);
+  size_t chapterPageSize() const;
   void chapterAction(int value);
   void closeChapters();
   void buildChapterScreen(UiScreen& screen);

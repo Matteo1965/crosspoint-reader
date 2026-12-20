@@ -23,7 +23,8 @@ bool saveVolume(uint8_t level);
 std::string nextTrack(const std::string& path);
 std::string previousTrack(const std::string& path);
 
-constexpr size_t CHAPTER_PAGE_SIZE = 5;
+constexpr size_t CHAPTER_PAGE_SIZE = 10;
+constexpr size_t CHAPTER_LANDSCAPE_PAGE_SIZE = 5;
 enum class PageDirection { FromAnchor, After, Before };
 struct ChapterPage {
   std::array<std::string, CHAPTER_PAGE_SIZE> names;
@@ -32,6 +33,6 @@ struct ChapterPage {
   bool hasNext = false;
 };
 // Anchor is a filename in the current track's folder. Retain only one page.
-ChapterPage chapterPage(const std::string& path, const std::string& anchor, PageDirection direction);
+ChapterPage chapterPage(const std::string& path, const std::string& anchor, PageDirection direction, size_t limit);
 }
 #endif

@@ -5,13 +5,15 @@
 
 #include <cassert>
 #include <bit>
+#include <cstdio>
 
 namespace fui = freeink::ui;
 
 class Target : public fui::DrawTarget {
  public:
-  fui::Size measureText(fui::FontId, const char*, fui::TextStyle) const override { return {100, 27}; }
-  int16_t lineHeight(fui::FontId) const override { return 27; }
+  int16_t height = 27;
+  fui::Size measureText(fui::FontId, const char*, fui::TextStyle) const override { return {100, height}; }
+  int16_t lineHeight(fui::FontId) const override { return height; }
   void fill(fui::Rect, fui::Paint, uint8_t, uint8_t) override {}
   void stroke(fui::Rect, fui::Paint, uint8_t, uint8_t, uint8_t) override {}
   void line(fui::Point, fui::Point, uint8_t, fui::Paint) override {}
@@ -20,8 +22,87 @@ class Target : public fui::DrawTarget {
   void bitmap(fui::Rect, fui::BitmapRef, fui::BitmapMode, fui::Paint, fui::Rotation) override {}
 };
 
+void checkChapterPage(int width, int height, fui::Insets safe, int rows) {
+  Target target;
+  target.height = 29;
+  fui::DeviceContext device;
+  device.width = width;
+  device.height = height;
+  device.hasTouch = true;
+  device.minTouchSize = 44;
+  device.safeArea = safe;
+  fui::InputSnapshot input;
+  fui::InteractionBuffer<24> interactions;
+  fui::Frame<24> frame(target, device, input, interactions);
+  // RoundedRaff theme metrics + UI_12 physical advanceY=43, /1.5 -> 29.
+  auto theme = fui::themeTokensForLineHeight(29);
+  theme.headerHeight = 84;
+  theme.listRowRadius = 20;
+  theme.listInset = 20;
+  theme.listSidePadding = 20;
+  theme.listRowGap = 6;
+  theme.bodyText.bold = true;
+  fui::Screen<24> screen(frame, theme);
+  // CatalogScreens.cpp: topPadding=13, headerHeight=84, verticalSpacing=10.
+  // UITheme::getMetrics sets buttonHintsHeight=0 on touch devices.
+  screen.setContentMarginFromScreen({107, 0, 0, 0});
+  screen.insetContent(fui::Insets{theme.spaceSm, theme.spaceSm, 0, theme.spaceSm});
+  auto navigation = screen.takeBottom(Mp3PlayerLayout::chapterNavigationHeight(theme.rowHeight), theme.spaceSm);
+  const int16_t half = (navigation.width - theme.spaceSm) / 2;
+  fui::ButtonProps button;
+  button.action = 6;
+  button.icon = Mp3PlayerIcons::PagePrevious;
+  button.iconSize = Mp3PlayerLayout::chapterArrowSize(navigation.height);
+  button.value = -2;
+  screen.button(button, fui::Rect{navigation.x, navigation.y, half, navigation.height});
+  button.icon = Mp3PlayerIcons::PageNext;
+  button.value = -3;
+  screen.button(button, fui::Rect{static_cast<int16_t>(navigation.x + half + theme.spaceSm), navigation.y, half,
+                                 navigation.height});
+  fui::ListProps list;
+  list.count = rows;
+  list.action = 6;
+  list.selectedIndex = 0;
+  list.inputMask = fui::InputDefault;
+  list.rowHeight = Mp3PlayerLayout::chapterRowHeight(screen.body().height, theme.rowHeight, rows);
+  list.rowGap = 0;
+  list.rowPaddingY = 0;
+  list.scrollIndicator = false;
+  list.rowProvider = [](void*, uint16_t index, fui::ListItem& item) {
+    item.label = "Track.mp3";
+    item.value = index == 0 ? "00:20:30" : nullptr;
+    item.actionValue = index;
+  };
+  const auto body = screen.body();
+  screen.list(list, body.height);
+  std::printf("screen=%dx%d, available=%d, default row=%d, actual row=%d, rendered rows=%zu/%d, interactions=%zu\n",
+              width, height, body.height, theme.rowHeight, list.rowHeight, interactions.count() - 2, rows,
+              interactions.count());
+  assert(interactions.count() == size_t(rows + 2) && !interactions.overflowed());
+  assert(navigation.height == 68 && button.iconSize == 44);
+  for (int i = 0; i < rows; ++i) {
+    const auto& hit = interactions.data()[2 + i];
+    assert(hit.value == i);
+    assert(hit.rect.height >= 44 && hit.rect.bottom() <= navigation.y);
+    if (i) assert(interactions.data()[1 + i].rect.bottom() <= hit.rect.y);
+  }
+}
+
 int main() {
+  checkChapterPage(456, 811, {1, 1, 8, 1}, 10);
+  checkChapterPage(456, 811, {8, 1, 1, 1}, 10);
+  checkChapterPage(811, 456, {1, 1, 1, 8}, 5);
+  checkChapterPage(811, 456, {1, 8, 1, 1}, 5);
+
   using namespace Mp3PlayerIcons;
+  for (int y = 0; y < 32; ++y) {
+    for (int x = 0; x < 32; ++x) {
+      const bool left = PagePreviousBits[y * 4 + x / 8] & (0x80 >> (x % 8));
+      const int mirror = 31 - x;
+      const bool right = PageNextBits[y * 4 + mirror / 8] & (0x80 >> (mirror % 8));
+      assert(left == right);
+    }
+  }
   static_assert(sizeof(BluetoothBits) == 180 && sizeof(BluetoothOffBits) == 180);
   static_assert(sizeof(BluetoothGray4) == 1458 && sizeof(BluetoothOffGray4) == 1458);
   unsigned levels = 0, offLevels = 0;

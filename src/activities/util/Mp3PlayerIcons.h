@@ -2,12 +2,31 @@
 
 #include <FreeInkUI.h>
 
+#include <array>
+
 #include "Mp3BluetoothIconData.h"
 
 namespace Mp3PlayerIcons {
 // Original 24 x 24, row-major, 1-bit ink masks; no font dependency.
 // The left edge of Previous and right edge of Next have two blank source columns.
 inline constexpr int TrackOuterMargin = 2;
+// Bold mirrored chevrons for chapter-list paging, separate from track controls.
+constexpr std::array<uint8_t, 128> pageChevron(bool right) {
+  std::array<uint8_t, 128> bits{};
+  for (int y = 4; y < 28; ++y) {
+    const int distance = y < 16 ? 16 - y : y - 15;
+    for (int dx = 0; dx < 5; ++dx) {
+      const int x = right ? 22 - distance - dx : 9 + distance + dx;
+      bits[y * 4 + x / 8] |= static_cast<uint8_t>(0x80 >> (x % 8));
+    }
+  }
+  return bits;
+}
+inline constexpr auto PagePreviousBits = pageChevron(false);
+inline constexpr auto PageNextBits = pageChevron(true);
+inline constexpr freeink::ui::BitmapRef PagePrevious{PagePreviousBits.data(), 32, 32, freeink::ui::BitmapFormat::BW1};
+inline constexpr freeink::ui::BitmapRef PageNext{PageNextBits.data(), 32, 32, freeink::ui::BitmapFormat::BW1};
+
 inline constexpr uint8_t PlayBits[] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00,
     0x07, 0x00, 0x00, 0x07, 0xc0, 0x00, 0x07, 0xf0, 0x00, 0x07, 0xf8, 0x00,

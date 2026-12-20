@@ -16,6 +16,12 @@ Controls reserve(freeink::ui::Screen<MaxInteractions>& screen, int16_t line, int
   return {screen.takeBottom(rowHeight, controlGap), screen.takeBottom(rowHeight, controlGap + progressGap),
           screen.takeBottom(12, gap), screen.takeBottom(timeLine, gap), screen.takeBottom(line, gap)};
 }
+inline int16_t chapterNavigationHeight(int16_t rowHeight) { return rowHeight + 2; }
+inline int16_t chapterRowHeight(int16_t available, int16_t rowHeight, size_t pageSize) {
+  return pageSize ? std::min<int>(rowHeight, available / int(pageSize)) : 0;
+}
+inline int16_t chapterArrowSize(int16_t height) { return std::max(1, std::min<int>(44, height - 4)); }
+
 // A five-slot row shrinks by 5/4 of the requested edge movement: the first
 // and last slot centers are one tenth of the row width in from its edges.
 inline freeink::ui::Rect insetMedia(freeink::ui::Rect band, int edgeInset) {
