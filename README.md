@@ -137,7 +137,7 @@ See [Development quick start](#development-quick-start) below.
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-074` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-075` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open a track in the file
 browser. Playback initially uses the built-in speaker. The player displays elapsed
@@ -148,23 +148,24 @@ larger cover, an inset progress bar and no redundant playing/paused status line.
 The five media controls are previous chapter, rewind 30 seconds, play/pause,
 forward 30 seconds and next chapter. All five controls are icon-only; the
 elapsed and total times use the smaller UI font and align with the progress
-bar and outer track icons. Manual chapter navigation saves the old
-position, starts the adjacent track at zero in the same folder and preserves
+bar and outer track icons, inset by approximately 10 panel pixels per side.
+Manual chapter navigation saves the old position, starts the adjacent track at zero in the same folder and preserves
 pause, volume and Bluetooth output; there is no wrap at the folder boundaries.
 The Audio header has a 36 x 36 logical Bluetooth icon (54 x 54 panel pixels),
 with 4-bit coverage for connected and disconnected states and a 1-bit fallback. Media controls stay in fixed
 rows with an extra 10 panel pixels below the progress bar; the chapter line
-sits immediately below the cover and temporary status
-messages replace that line. The right-side
-upper/lower keys increase/decrease speaker volume, while the bottom-right
+uses the smaller UI font immediately below the cover. The cover and chapter
+move down about 10 panel pixels, and the cover has a one-panel-pixel frame.
+Temporary status messages replace that line. The right-side upper/lower keys increase/decrease speaker volume, while the bottom-right
 left/right capacitive keys decrease/increase it. The on-screen minus/plus
 buttons show the speaker volume between them. Bluetooth playback uses a fixed
 80% volume setting (64% PCM amplitude) and displays Bluetooth instead of the
 local volume controls; the stored speaker volume is preserved. RoundedRaff Home uses
 spaced rows of two labels and adds
 Audio and Plug-ins, with a five-percent smaller book cover and a progress bar
-matching its width. Plug-ins opens the network settings if global plugin
-access is disabled. Audio opens the last audiobook paused or the audiobook
+24 panel pixels wider than the cover, aligned with the six menu labels. The
+File Transfer label is shown as Connect on the home screen. Plug-ins opens
+the network settings if global plugin access is disabled. Audio opens the last audiobook paused or the audiobook
 folder. Wake and normal restart resume an active audiobook paused at its SD
 checkpoint; if Bluetooth was selected, Play first opens the Bluetooth selector.
 Explicit exit clears auto-resume without removing the last audiobook.

@@ -1,6 +1,7 @@
 #include "MetalioVolumeKeys.h"
 #include "Mp3PlayerLayout.h"
 #include "Mp3PlayerIcons.h"
+#include "components/themes/roundedraff/RoundedRaffHomeAlignment.h"
 
 #include <cassert>
 #include <bit>
@@ -69,6 +70,37 @@ int main() {
   const fui::Rect fullCover{screen.body().x, screen.body().y, screen.body().width, screen.body().height};
   assert(Mp3PlayerLayout::chapterForCover(controls.chapter, fullCover, 4).y == controls.chapter.y);
   assert(Mp3PlayerLayout::chapterForCover(controls.chapter, {}, 4).y == controls.chapter.y);
+
+  const fui::Rect oldMedia{4, 600, 448, 62};
+  const auto newMedia = Mp3PlayerLayout::insetMedia(oldMedia, 7);
+  const auto firstOld = fui::centeredRect(Mp3PlayerLayout::mediaSlot(oldMedia, 0), fui::Size{32, 32});
+  const auto firstNew = fui::centeredRect(Mp3PlayerLayout::mediaSlot(newMedia, 0), fui::Size{32, 32});
+  const auto lastOld = fui::centeredRect(Mp3PlayerLayout::mediaSlot(oldMedia, 4), fui::Size{32, 32});
+  const auto lastNew = fui::centeredRect(Mp3PlayerLayout::mediaSlot(newMedia, 4), fui::Size{32, 32});
+  assert(std::abs(firstNew.x - firstOld.x - 7) <= 1);
+  assert(std::abs(lastOld.right() - lastNew.right() - 7) <= 1);
+  assert(newMedia.y == oldMedia.y && newMedia.height == oldMedia.height);
+  for (int i = 0; i < 4; ++i) {
+    assert(Mp3PlayerLayout::mediaSlot(newMedia, i).right() == Mp3PlayerLayout::mediaSlot(newMedia, i + 1).x);
+  }
+  const fui::Rect shiftedCover{shortCover.x, static_cast<int16_t>(shortCover.y + 7),
+                               shortCover.width, shortCover.height};
+  assert(Mp3PlayerLayout::chapterForCover(controls.chapter, shiftedCover, 4).y == attached.y + 7);
+  const auto nativeFrame = Mp3PlayerLayout::bitmapFrame(66, 277, 551, 552, 552, 552, true);
+  assert(nativeFrame.x == 65 && nativeFrame.y == 276 && nativeFrame.width == 554 && nativeFrame.height == 554);
+  const auto scaledFrame = Mp3PlayerLayout::bitmapFrame(66, 277, 400, 400, 552, 552, true);
+  assert(scaledFrame.width == 402 && scaledFrame.height == 402);
+  const auto nonSquareFrame = Mp3PlayerLayout::bitmapFrame(60, 200, 300, 400, 400, 700, true);
+  assert(nonSquareFrame.width == 231 && nonSquareFrame.height == 402);
+  using namespace RoundedRaffHomeAlignment;
+  assert(expansionForScale(1.5f) == 8);
+  constexpr auto oldSpan = expandedCover(456, 310, 20, 0);
+  constexpr auto newSpan = expandedCover(456, 310, 20, 8);
+  static_assert(newSpan.left == oldSpan.left - 8 && newSpan.right == oldSpan.right + 8);
+  constexpr auto fullSpan = expandedCover(456, 416, 20, 8);
+  static_assert(fullSpan.left == minimumInset(20, 8) && fullSpan.right == 456 - minimumInset(20, 8));
+  constexpr auto oddSpan = expandedCover(456, 311, 20, 8);
+  static_assert(oddSpan.right - oddSpan.left == 327);
 
   constexpr uint8_t up = 1u << 3, down = 1u << 4;
   using MetalioVolumeKeys::releaseStep;

@@ -27,6 +27,7 @@
 #include "components/UITheme.h"
 #if HU_METALIO_MP3
 #include "components/themes/roundedraff/RoundedRaffTheme.h"
+#include "components/themes/roundedraff/RoundedRaffHomeAlignment.h"
 #endif
 #include "fontIds.h"
 #include "util/BookProgress.h"
@@ -526,8 +527,10 @@ void HomeActivity::loop() {
     int x = -1, y = -1;
     const bool down = mappedInput.wasScreenTouchDown(x, y);
     const bool tapped = !down && mappedInput.wasScreenTapped(x, y);
-    constexpr int inset = 72;
 #if HU_METALIO_MP3
+    // Accept the widest possible expanded cover span without sharing render state.
+    const int inset = RoundedRaffHomeAlignment::minimumInset(
+        metrics.contentSidePadding, RoundedRaffHomeAlignment::expansionForScale(renderer.uiScale()));
     const int cellHeight = RoundedRaffTheme::homeMenuCellHeight(renderer);
     const int upper = RoundedRaffTheme::homeMenuRowOffset(renderer, 0);
     const int middle = RoundedRaffTheme::homeMenuRowOffset(renderer, 1);
@@ -540,6 +543,7 @@ void HomeActivity::loop() {
       const int offset = y - menuTop - cellHeight / 2;
       const int row = offset < (upper + middle) / 2 ? 0 : offset < (middle + lower) / 2 ? 1 : 2;
 #else
+    constexpr int inset = 72;
     constexpr int rowGap = 16;
     constexpr int lowerRowLift = 20;
     const int cellHeight = std::max(44, GUI.getMenuRowHeight(renderer) + 8);
@@ -676,11 +680,16 @@ void HomeActivity::render(RenderLock&&) {
 
   // RoundedRaff uses its dedicated edge-aligned menu grid.
   const bool roundedRaffHome = SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF;
+#if HU_METALIO_MP3
+  const char* transferLabel = tr(STR_CONNECT);
+#else
+  const char* transferLabel = tr(STR_FILE_TRANSFER);
+#endif
   std::vector<const char*> menuItems = roundedRaffHome ?
       std::vector<const char*>{tr(STR_LIBRARY), tr(STR_BROWSE_FILES),
-                               tr(STR_FILE_TRANSFER), tr(STR_SETTINGS_TITLE)} :
+                               transferLabel, tr(STR_SETTINGS_TITLE)} :
       std::vector<const char*>{tr(STR_BROWSE_FILES), tr(STR_LIBRARY),
-                               tr(STR_FILE_TRANSFER), tr(STR_SETTINGS_TITLE)};
+                               transferLabel, tr(STR_SETTINGS_TITLE)};
   std::vector<UIIcon> menuIcons = roundedRaffHome ?
       std::vector<UIIcon>{Library, Folder, Transfer, Settings} :
       std::vector<UIIcon>{Folder, Library, Transfer, Settings};

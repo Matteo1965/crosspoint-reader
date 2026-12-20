@@ -1,5 +1,7 @@
 #include "RoundedRaffTheme.h"
 
+#include "RoundedRaffHomeAlignment.h"
+
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
 #include <HalStorage.h>
@@ -25,6 +27,13 @@ constexpr int kSelectableRowGap = 6;
 constexpr int kTitleFontId = UI_12_FONT_ID;  // Requested main title size: 12px
 constexpr int kGuideFontId = SMALL_FONT_ID;  // Closest available to requested 6px
 
+#if HU_METALIO_MP3
+RoundedRaffHomeAlignment::Span homeAlignment(const GfxRenderer& renderer, int contentWidth, int coverWidth) {
+  const int expansion = RoundedRaffHomeAlignment::expansionForScale(renderer.uiScale());
+  return RoundedRaffHomeAlignment::expandedCover(contentWidth, coverWidth,
+                                                 RoundedRaffMetrics::values.contentSidePadding, expansion);
+}
+#else
 // Keep the progress track aligned with the actual outer edges of the
 // upper-row "Könyvtár" and "Böngésző" labels.
 int roundedRaffHomeMenuInset(int contentWidth, int actualCoverWidth) {
@@ -32,6 +41,7 @@ int roundedRaffHomeMenuInset(int contentWidth, int actualCoverWidth) {
   const int coverInset = padding + (contentWidth - 2 * padding - actualCoverWidth) / 2;
   return std::max(72, coverInset);
 }
+#endif
 
 void drawScrollBar(const GfxRenderer& renderer, Rect rect, int itemCount, int pageStartIndex, int pageItems) {
   if (itemCount <= 0 || pageItems <= 0 || itemCount <= pageItems) {
@@ -157,8 +167,9 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
     // Book progress sits below the cover, separate from the cached cover image.
     // Unknown progress stays an empty track; it never triggers EPUB pagination.
 #if HU_METALIO_MP3
-    const int progressWidth = coverWidth;
-    const int progressX = tileX + (tileWidth - coverWidth) / 2;
+    const auto alignment = homeAlignment(renderer, rect.width, coverWidth);
+    const int progressX = rect.x + alignment.left;
+    const int progressWidth = alignment.right - alignment.left;
 #else
     const int progressInset = roundedRaffHomeMenuInset(rect.width, coverWidth);
     const int progressX = rect.x + progressInset;
@@ -213,13 +224,14 @@ void RoundedRaffTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int butt
       rect.y == RoundedRaffMetrics::values.homeTopPadding +
                     RoundedRaffMetrics::values.homeCoverTileHeight +
                     RoundedRaffMetrics::values.homeMenuTopOffset) {
-    // Match the visible book cover edges, not the gray/white outer tile.
+    // Align the labels with the same expanded cover span as the progress bar.
 #if HU_METALIO_MP3
-    const int formerCoverWidth = std::min(rect.width - 2 * RoundedRaffMetrics::values.contentSidePadding,
-                                          (coverWidth * 490 + 233) / 466);
-    const int menuInset = roundedRaffHomeMenuInset(rect.width, formerCoverWidth);
+    const auto alignment = homeAlignment(renderer, rect.width, coverWidth);
+    const int leftInset = alignment.left;
+    const int rightEdge = alignment.right;
 #else
-    const int menuInset = roundedRaffHomeMenuInset(rect.width, coverWidth);
+    const int leftInset = roundedRaffHomeMenuInset(rect.width, coverWidth);
+    const int rightEdge = rect.width - leftInset;
 #endif
 #if !HU_METALIO_MP3
     constexpr int rowGap = 16;
@@ -227,7 +239,7 @@ void RoundedRaffTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int butt
     // The full half-width is available to each edge-aligned menu label.
     // Avoid truncating 'Beállítások' merely because the pill-button padding
     // from the previous layout was still being subtracted.
-    const int maxLabelWidth = std::max(1, rect.width / 2 - menuInset - 4);
+    const int maxLabelWidth = std::max(1, std::min(rect.width / 2 - leftInset, rightEdge - rect.width / 2) - 4);
     const int rowHeight = std::max(44, getMenuRowHeight(renderer) + 8);
     for (int i = 0; i < homeButtons; ++i) {
       const std::string label = buttonLabel(i);
@@ -239,8 +251,8 @@ void RoundedRaffTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int butt
       const int fontHeight = renderer.getLineHeight(labelFont);
       const bool right = (i % 2) == 1;
       const int textX = right
-          ? rect.x + rect.width - menuInset - textWidth
-          : rect.x + menuInset;
+          ? rect.x + rightEdge - textWidth
+          : rect.x + leftInset;
 #if HU_METALIO_MP3
       const int y = rect.y + homeMenuRowOffset(renderer, i / 2);
 #else

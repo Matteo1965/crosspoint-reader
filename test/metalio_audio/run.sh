@@ -58,5 +58,5 @@ g++ -std=c++20 -O2 -Wall -Wextra -Werror -DHU_METALIO_MP3=1 -Ilib/hal -Itest/met
 python3 test/metalio_audio/generate_bluetooth_icons.py --check
 sdk_ui=${FREEINK_UI_INCLUDE:-freeink-sdk/libs/ui/FreeInkUI/include}
 g++ -std=c++20 -O2 -Wall -Wextra -Werror -isystem "$sdk_ui" -Isrc/activities/util -Isrc \
-  test/metalio_audio/Mp3PlayerLayoutTest.cpp -o "$tmp/layout-test"
+  "$sdk_ui/../src/FreeInkUI.cpp" test/metalio_audio/Mp3PlayerLayoutTest.cpp -o "$tmp/layout-test"
 "$tmp/layout-test"

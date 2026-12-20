@@ -521,7 +521,7 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   const auto progressGap = static_cast<int16_t>(std::lround(10.0f / renderer.uiScale()));
   const auto controls = Mp3PlayerLayout::reserve(screen, line, timeLine, theme.rowHeight, gap, controlGap, progressGap);
   const auto& band = controls.volume;
-  const auto& seekBand = controls.media;
+  const auto seekBand = Mp3PlayerLayout::insetMedia(controls.media, progressGap);
   auto progressBand = controls.progress;
   const auto& timeBand = controls.time;
 
@@ -536,6 +536,7 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   style.bold = false;
 
   // The remaining area is reserved for art; preserve its aspect ratio.
+  if (artwork.hasCover()) screen.takeTop(progressGap);
   const int coverHeight = screen.body().height;
   coverRect = {};
   if (artwork.hasCover() && coverHeight >= 60) {
@@ -554,13 +555,25 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
           // Also keep the framebuffer preview for fallback and screenshots.
           if (!renderer.drawBitmap(bitmap, coverRect.x, coverRect.y, coverRect.width, coverRect.height)) {
             coverRect = {};
+          } else {
+            // Keep the 1-panel-pixel frame outside the cover: native gray compositing
+            // replaces only the image pixels, so the frame survives either draw path.
+            int x = coverRect.x, y = coverRect.y, w = coverRect.width, h = coverRect.height;
+            renderer.physicalRect(x, y, w, h);
+            const auto frame = Mp3PlayerLayout::bitmapFrame(x, y, w, h, bitmap.getWidth(), bitmap.getHeight(),
+                                                           renderer.uiScale() != 1.0f);
+            const GfxRenderer::PhysicalScope physical(renderer);
+            renderer.drawRect(frame.x, frame.y, frame.width, frame.height);
           }
         }
       }
     }
   }
   const auto chapterBand = Mp3PlayerLayout::chapterForCover(controls.chapter, coverRect, gap);
-  if (hasAlbum && !statusLabel && chapterBand.height > 0) screen.target().text(chapterBand, track, style);
+  auto chapterStyle = theme.smallText;
+  chapterStyle.align = fui::TextAlign::Center;
+  chapterStyle.maxLines = 1;
+  if (hasAlbum && !statusLabel && chapterBand.height > 0) screen.target().text(chapterBand, track, chapterStyle);
   style.maxLines = 1;
   const uint32_t sec = player.elapsedSeconds();
   const uint32_t total = player.durationSeconds();
@@ -574,11 +587,7 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   else snprintf(duration, sizeof(duration), "--:--:--");
 
   const int16_t iconSize = std::max(1, std::min({32, int(seekBand.height) - 4, seekBand.width / 5 - 4}));
-  const auto mediaSlot = [&](int slot) {
-    const int16_t x = seekBand.x + seekBand.width * slot / 5;
-    const int16_t right = seekBand.x + seekBand.width * (slot + 1) / 5;
-    return fui::Rect{x, seekBand.y, static_cast<int16_t>(right - x), seekBand.height};
-  };
+  const auto mediaSlot = [&](int slot) { return Mp3PlayerLayout::mediaSlot(seekBand, slot); };
   // Match the visible ink edges, not the full button hit areas or bitmap padding.
   const auto firstIcon = fui::centeredRect(mediaSlot(0), fui::Size{iconSize, iconSize});
   const auto lastIcon = fui::centeredRect(mediaSlot(4), fui::Size{iconSize, iconSize});
