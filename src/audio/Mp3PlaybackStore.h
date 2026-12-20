@@ -1,6 +1,7 @@
 #pragma once
 
 #if HU_METALIO_MP3
+#include <array>
 #include <cstdint>
 #include <string>
 
@@ -21,5 +22,16 @@ bool saveVolume(uint8_t level);
 // Adjacent MP3s in the same directory in the browser's natural filename order.
 std::string nextTrack(const std::string& path);
 std::string previousTrack(const std::string& path);
+
+constexpr size_t CHAPTER_PAGE_SIZE = 5;
+enum class PageDirection { FromAnchor, After, Before };
+struct ChapterPage {
+  std::array<std::string, CHAPTER_PAGE_SIZE> names;
+  size_t count = 0;
+  bool hasPrevious = false;
+  bool hasNext = false;
+};
+// Anchor is a filename in the current track's folder. Retain only one page.
+ChapterPage chapterPage(const std::string& path, const std::string& anchor, PageDirection direction);
 }
 #endif

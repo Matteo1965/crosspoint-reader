@@ -25,6 +25,10 @@ constexpr fui::ActionId VOLUME = 2;
 constexpr fui::ActionId SEEK = 3;
 constexpr fui::ActionId BLUETOOTH = 4;
 constexpr fui::ActionId TRACK = 5;
+constexpr fui::ActionId CHAPTER = 6;
+constexpr int CHAPTER_OPEN = -1;
+constexpr int CHAPTER_PREV = -2;
+constexpr int CHAPTER_NEXT = -3;
 constexpr int BT_OPEN = -1;
 constexpr int BT_SPEAKER = -2;
 constexpr int BT_SCAN = -3;
@@ -53,6 +57,7 @@ void Mp3PlayerActivity::onEnter() {
   app.on(SEEK, &Mp3PlayerActivity::seekEvent, this);
   app.on(TRACK, &Mp3PlayerActivity::trackEvent, this);
   app.on(BLUETOOTH, &Mp3PlayerActivity::bluetoothEvent, this);
+  app.on(CHAPTER, &Mp3PlayerActivity::chapterEvent, this);
   app.setScreen(&Mp3PlayerActivity::screenEntry, this);
   player.setVolume(Mp3PlaybackStore::loadVolume());
   savedPosition = Mp3PlaybackStore::loadPosition(path);
@@ -150,6 +155,12 @@ void Mp3PlayerActivity::switchTrack(std::string next, bool paused) {
   {
     RenderLock lock;
     closeRouting();
+    if (chapterPanel) {
+      mappedInput.discardBufferedTouch();
+      ignoreConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm);
+    }
+    chapterPanel = false;
+    chapters = {};
     path = std::move(next);
     title = path.substr(path.find_last_of('/') + 1);
     artwork.load(path);
@@ -287,6 +298,9 @@ void Mp3PlayerActivity::pollBluetooth() {
       RenderLock lock;
       closeRouting();
       bluetoothOutput = false;
+      if (chapterPanel) mappedInput.discardBufferedTouch();
+      chapterPanel = false;
+      chapters = {};
       bluetoothPanel = true;
       bluetoothPage = 0;
       nativeCoverShown = false;
@@ -359,10 +373,66 @@ void Mp3PlayerActivity::bluetoothEvent(const fui::ActionEvent& event, void* cont
   self->bluetoothAction(!self->bluetoothPanel ? BT_OPEN : event.value);
 }
 
+void Mp3PlayerActivity::closeChapters() {
+  {
+    RenderLock lock;
+    closeRouting();
+    mappedInput.discardBufferedTouch();
+    chapterPanel = false;
+    chapters = {};
+    nativeCoverShown = false;
+  }
+  ignoreConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm);
+  requestUpdate();
+}
+
+void Mp3PlayerActivity::chapterAction(int value) {
+  using Mp3PlaybackStore::PageDirection;
+  if (bluetoothPanel) return;
+  if (value >= 0) {
+    if (!chapterPanel || static_cast<size_t>(value) >= chapters.count) return;
+    if (chapters.names[value] == title) {
+      closeChapters();
+      return;
+    }
+    if (player.state() == MetalioMp3Player::State::Starting) return;
+    const auto slash = path.find_last_of('/');
+    auto next = path.substr(0, slash + 1) + chapters.names[value];
+    const bool paused = player.state() == MetalioMp3Player::State::Playing && player.isPaused();
+    switchTrack(std::move(next), paused);
+    ignoreConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm);
+    return;
+  }
+  const bool opening = value == CHAPTER_OPEN && !chapterPanel;
+  const bool previous = chapterPanel && value == CHAPTER_PREV && chapters.hasPrevious;
+  const bool next = chapterPanel && value == CHAPTER_NEXT && chapters.hasNext;
+  if (!opening && !previous && !next) return;
+  const auto& anchor = opening ? title : previous ? chapters.names[0] : chapters.names[chapters.count - 1];
+  auto page = Mp3PlaybackStore::chapterPage(path, anchor, opening ? PageDirection::FromAnchor :
+                                                        previous ? PageDirection::Before : PageDirection::After);
+  if (!opening && page.count == 0) return;
+  {
+    RenderLock lock;
+    closeRouting();
+    mappedInput.discardBufferedTouch();
+    chapters = std::move(page);
+    chapterPanel = true;
+    nativeCoverShown = false;
+  }
+  requestUpdate();
+}
+
+void Mp3PlayerActivity::chapterEvent(const fui::ActionEvent& event, void* context) {
+  auto* self = static_cast<Mp3PlayerActivity*>(context);
+  self->app.clearTapFlash();
+  self->chapterAction(event.value);
+}
+
 void Mp3PlayerActivity::loop() {
   using Button = MappedInputManager::Button;
   if (mappedInput.wasReleased(Button::Back)) {
     if (bluetoothPanel) useSpeaker();
+    else if (chapterPanel) closeChapters();
     else finish();
     return;
   }
@@ -375,13 +445,16 @@ void Mp3PlayerActivity::loop() {
     if (mappedInput.wasReleased(Button::Right) || mappedInput.wasReleased(Button::Down)) bluetoothAction(BT_NEXT);
     return;
   }
-  if (ignoreConfirmRelease) {
+  if (chapterPanel) {
+    if (mappedInput.wasReleased(Button::NavPrevious)) chapterAction(CHAPTER_PREV);
+    if (mappedInput.wasReleased(Button::NavNext)) chapterAction(CHAPTER_NEXT);
+  } else if (ignoreConfirmRelease) {
     if (!mappedInput.isPressed(Button::Confirm)) ignoreConfirmRelease = false;
   } else if (mappedInput.wasReleased(Button::Confirm)) {
     primary();
   }
   const int volumeStep = mappedInput.audioVolumeStep();
-  if (volumeStep != 0) changeVolume(5 * volumeStep);
+  if (!chapterPanel && volumeStep != 0) changeVolume(5 * volumeStep);
   const auto current = player.state();
   if (current == MetalioMp3Player::State::Finished && !handledFinish) {
     advance();
@@ -389,7 +462,7 @@ void Mp3PlayerActivity::loop() {
     return;
   }
   checkpoint();
-  if (previousState != current || (current == MetalioMp3Player::State::Playing && !player.isPaused() &&
+  if (previousState != current || (!chapterPanel && current == MetalioMp3Player::State::Playing && !player.isPaused() &&
                                   millis() - previousUpdate >= UPDATE_MS)) {
     previousState = current;
     previousUpdate = millis();
@@ -466,9 +539,73 @@ void Mp3PlayerActivity::buildBluetoothScreen(UiScreen& screen) {
   screen.button(button, fui::Rect{static_cast<int16_t>(band.x + half + gap), band.y, half, band.height});
 }
 
+void Mp3PlayerActivity::buildChapterScreen(UiScreen& screen) {
+  coverRect = {};
+  catalogScreenHeader(screen, renderer, tr(STR_SELECT_CHAPTER));
+  const auto& theme = screen.theme();
+  screen.insetContent(fui::Insets{theme.spaceSm, theme.spaceSm, 0, theme.spaceSm});
+  if (!chapters.count) {
+    catalogCenteredBlock(screen, {{tr(STR_NO_FILES_FOUND)}});
+    return;
+  }
+  const int16_t gap = theme.spaceSm;
+  const auto navigation = screen.takeBottom(theme.rowHeight, gap);
+  fui::ButtonProps button;
+  button.action = CHAPTER;
+  button.label = "<";
+  button.value = CHAPTER_PREV;
+  button.enabled = chapters.hasPrevious;
+  const int16_t half = (navigation.width - gap) / 2;
+  screen.button(button, fui::Rect{navigation.x, navigation.y, half, navigation.height});
+  button.label = ">";
+  button.value = CHAPTER_NEXT;
+  button.enabled = chapters.hasNext;
+  screen.button(button, fui::Rect{static_cast<int16_t>(navigation.x + half + gap), navigation.y, half,
+                                 navigation.height});
+  const uint32_t total = player.durationSeconds();
+  char duration[24]{};
+  if (total) {
+    snprintf(duration, sizeof(duration), "%02lu:%02lu:%02lu", static_cast<unsigned long>(total / 3600),
+             static_cast<unsigned long>((total / 60) % 60), static_cast<unsigned long>(total % 60));
+  }
+  struct Rows {
+    const Mp3PlayerActivity& activity;
+    const char* duration;
+    bool selectable;
+  } rows{*this, duration, player.state() != MetalioMp3Player::State::Starting};
+  fui::ListProps list;
+  list.count = chapters.count;
+  list.action = CHAPTER;
+  list.inputMask = fui::InputDefault;
+  list.rowHeight = std::min<int>(theme.rowHeight, screen.body().height / int(Mp3PlaybackStore::CHAPTER_PAGE_SIZE));
+  list.rowGap = 0;
+  list.rowPaddingY = 0;
+  list.scrollIndicator = false;
+  list.rowProviderCtx = &rows;
+  list.rowProvider = [](void* context, uint16_t index, fui::ListItem& item) {
+    const auto& row = *static_cast<Rows*>(context);
+    const auto& self = row.activity;
+    const auto& filename = self.chapters.names[index];
+    const bool current = filename == self.title;
+    item.label = filename.c_str();
+    item.bold = current;
+    item.value = current && row.duration[0] ? row.duration : nullptr;
+    item.actionValue = index;
+    item.enabled = current || row.selectable;
+  };
+  for (size_t i = 0; i < chapters.count; ++i) {
+    if (chapters.names[i] == title) list.selectedIndex = i;
+  }
+  screen.list(list, screen.body().height);
+}
+
 void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   if (bluetoothPanel) {
     buildBluetoothScreen(screen);
+    return;
+  }
+  if (chapterPanel) {
+    buildChapterScreen(screen);
     return;
   }
   const auto& bluetoothIcon = bluetoothOutput ? mp3Icons::Bluetooth : mp3Icons::BluetoothOff;
@@ -573,7 +710,10 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   auto chapterStyle = theme.smallText;
   chapterStyle.align = fui::TextAlign::Center;
   chapterStyle.maxLines = 1;
-  if (hasAlbum && !statusLabel && chapterBand.height > 0) screen.target().text(chapterBand, track, chapterStyle);
+  if (chapterBand.height > 0) {
+    if (!statusLabel) screen.target().text(chapterBand, hasAlbum ? track : tr(STR_SELECT_CHAPTER), chapterStyle);
+    screen.frame().hit(chapterBand, CHAPTER, CHAPTER_OPEN);
+  }
   style.maxLines = 1;
   const uint32_t sec = player.elapsedSeconds();
   const uint32_t total = player.durationSeconds();
@@ -676,6 +816,7 @@ void Mp3PlayerActivity::render(RenderLock&&) {
   const char* primaryLabel = state == MetalioMp3Player::State::Starting ? "" :
       (state == MetalioMp3Player::State::Playing && !player.isPaused() ? tr(STR_MP3_PAUSE) : tr(STR_MP3_PLAY));
   const auto labels = bluetoothPanel ? mappedInput.mapLabels(tr(STR_MP3_BT_SPEAKER), "", "<", ">") :
+                      chapterPanel ? mappedInput.mapLabels(tr(STR_BACK), "", "<", ">") :
                                          mappedInput.mapLabels(tr(STR_BACK), primaryLabel, bluetoothOutput ? "" : "-",
                                                                bluetoothOutput ? "" : "+");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);

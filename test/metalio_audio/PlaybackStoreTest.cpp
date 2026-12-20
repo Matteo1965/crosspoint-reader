@@ -23,6 +23,44 @@ int main(int argc, char** argv) {
   fake::failReplace = false;
   assert(nextTrack(a) == b && nextTrack(b) == c && nextTrack(c).empty());
   assert(previousTrack(c) == b && previousTrack(b) == a && previousTrack(a).empty());
+  auto page = chapterPage(b, "2.MP3", PageDirection::FromAnchor);
+  assert(page.count == 2 && page.names[0] == "2.MP3" && page.names[1] == "10.mp3");
+  assert(page.hasPrevious && !page.hasNext);
+  std::filesystem::create_directories(fake::physical("/many"));
+  const std::string many = "/many/10.mp3";
+  for (int i = 20; i >= 1; --i) {
+    std::ofstream(fake::physical("/many/" + std::to_string(i) + ".mp3")) << "mp3";
+  }
+  std::ofstream(fake::physical("/many/.9.mp3")) << "hidden";
+  std::ofstream(fake::physical("/many/12.txt")) << "non-audio";
+  std::filesystem::create_directories(fake::physical("/many/13.MP3"));
+  page = chapterPage(many, "10.mp3", PageDirection::FromAnchor);
+  assert(page.count == CHAPTER_PAGE_SIZE && page.names[0] == "10.mp3" && page.names[4] == "14.mp3");
+  assert(page.hasPrevious && page.hasNext);
+  page = chapterPage(many, page.names[4], PageDirection::After);
+  assert(page.count == 5 && page.names[0] == "15.mp3" && page.names[4] == "19.mp3");
+  assert(page.hasPrevious && page.hasNext);
+  page = chapterPage(many, page.names[4], PageDirection::After);
+  assert(page.count == 1 && page.names[0] == "20.mp3" && page.hasPrevious && !page.hasNext);
+  page = chapterPage(many, page.names[0], PageDirection::Before);
+  assert(page.count == 5 && page.names[0] == "15.mp3" && page.names[4] == "19.mp3");
+  page = chapterPage(many, page.names[0], PageDirection::Before);
+  assert(page.count == 5 && page.names[0] == "10.mp3" && page.names[4] == "14.mp3");
+  page = chapterPage(many, page.names[0], PageDirection::Before);
+  assert(page.count == 5 && page.names[0] == "5.mp3" && page.names[4] == "9.mp3");
+  page = chapterPage(many, page.names[0], PageDirection::Before);
+  assert(page.count == 4 && page.names[0] == "1.mp3" && page.names[3] == "4.mp3");
+  assert(!page.hasPrevious && page.hasNext);
+  assert(chapterPage(many, "20.mp3", PageDirection::After).count == 0);
+  assert(chapterPage(many, "1.mp3", PageDirection::Before).count == 0);
+  assert(chapterPage("/missing/1.mp3", "1.mp3", PageDirection::FromAnchor).count == 0);
+  // Natural ties still have a strict bytewise order, as in previous/next.
+  std::ofstream(fake::physical("/many/01.MP3")) << "tie";
+  page = chapterPage(many, "01.MP3", PageDirection::FromAnchor);
+  assert(page.names[0] == "01.MP3" && page.names[1] == "1.mp3");
+  assert(nextTrack("/many/01.MP3") == "/many/1.mp3");
+  assert(fake::openFiles == 0);
+
   const std::string other = "/audiobooks/single.mp3";
   std::ofstream(fake::physical(other)) << "another book";
   assert(previousTrack(other).empty() && nextTrack(other).empty());
@@ -42,5 +80,5 @@ int main(int argc, char** argv) {
   std::ofstream(fake::physical(a), std::ios::app) << "changed";
   assert(loadPosition(a) == 0 && loadLastTrack().path.empty());
   assert(fake::openFiles == 0);
-  std::puts("SD playback store: per-track resume, file identity, volume, write failure, natural previous/next, directory boundaries, last-track resume and identity PASS");
+  std::puts("SD playback store: per-track resume, file identity, volume, write failure, natural previous/next, directory boundaries, bounded chapter pages, last-track resume and identity PASS");
 }

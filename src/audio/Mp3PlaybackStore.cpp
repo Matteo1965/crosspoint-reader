@@ -143,5 +143,41 @@ static std::string adjacentTrack(const std::string& path, bool forward) {
 
 std::string nextTrack(const std::string& path) { return adjacentTrack(path, true); }
 std::string previousTrack(const std::string& path) { return adjacentTrack(path, false); }
+ChapterPage chapterPage(const std::string& path, const std::string& anchor, PageDirection direction) {
+  ChapterPage page;
+  const auto slash = path.find_last_of('/');
+  const std::string folder = slash == std::string::npos ? "/" : path.substr(0, slash + 1);
+  auto dir = Storage.open(folder.c_str());
+  if (!dir || !dir.isDirectory()) return page;
+  const bool backwards = direction == PageDirection::Before;
+  const auto comesFirst = [&](const std::string& a, const std::string& b) {
+    return backwards ? orderedBefore(b, a) : orderedBefore(a, b);
+  };
+  bool overflow = false;
+  bool opposite = false;
+  char name[500];
+  std::string entry;
+  entry.reserve(sizeof(name) - 1);
+  for (auto file = dir.openNextFile(); file; file = dir.openNextFile()) {
+    if (file.isDirectory() || !file.getName(name, sizeof(name))) continue;
+    if (name[0] == '.' || !FsHelpers::checkFileExtension(std::string_view{name}, ".mp3")) continue;
+    entry.assign(name);
+    if (!comesFirst(anchor, entry) && !(direction == PageDirection::FromAnchor && entry == anchor)) {
+      opposite = true;
+      continue;
+    }
+    size_t i = 0;
+    while (i < page.count && comesFirst(page.names[i], entry)) ++i;
+    if (page.count == CHAPTER_PAGE_SIZE) overflow = true;
+    if (i == CHAPTER_PAGE_SIZE) continue;
+    if (page.count < CHAPTER_PAGE_SIZE) ++page.count;
+    std::rotate(page.names.begin() + i, page.names.begin() + page.count - 1, page.names.begin() + page.count);
+    page.names[i] = entry;
+  }
+  if (backwards) std::reverse(page.names.begin(), page.names.begin() + page.count);
+  page.hasPrevious = backwards ? overflow : opposite;
+  page.hasNext = backwards ? opposite : overflow;
+  return page;
+}
 }  // namespace Mp3PlaybackStore
 #endif

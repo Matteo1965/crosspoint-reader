@@ -6,6 +6,7 @@
 #include "activities/Activity.h"
 #include "audio/MetalioMp3Player.h"
 #include "audio/Mp3Artwork.h"
+#include "audio/Mp3PlaybackStore.h"
 #include "components/UiAppHost.h"
 
 class Mp3PlayerActivity final : public Activity, private UiAppHost {
@@ -31,6 +32,8 @@ class Mp3PlayerActivity final : public Activity, private UiAppHost {
   bool preferBluetooth = false;
   bool sleeping = false;
   bool bluetoothPanel = false;
+  bool chapterPanel = false;
+  Mp3PlaybackStore::ChapterPage chapters;
   bool bluetoothOutput = false;
   uint32_t outputPosition = 0;
   bool outputPaused = false;
@@ -61,12 +64,16 @@ class Mp3PlayerActivity final : public Activity, private UiAppHost {
   void resumeBluetooth();
   void bluetoothAction(int value);
   void buildBluetoothScreen(UiScreen& screen);
+  void chapterAction(int value);
+  void closeChapters();
+  void buildChapterScreen(UiScreen& screen);
   void buildScreen(UiScreen& screen);
   static void screenEntry(UiScreen& screen, void* context);
   static void primaryEvent(const freeink::ui::ActionEvent&, void* context);
   static void seekEvent(const freeink::ui::ActionEvent& event, void* context);
   static void trackEvent(const freeink::ui::ActionEvent& event, void* context);
   static void volumeEvent(const freeink::ui::ActionEvent& event, void* context);
+  static void chapterEvent(const freeink::ui::ActionEvent& event, void* context);
   static void bluetoothEvent(const freeink::ui::ActionEvent& event, void* context);
 };
 #endif
