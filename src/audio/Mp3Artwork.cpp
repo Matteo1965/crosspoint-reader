@@ -15,8 +15,6 @@ namespace {
 constexpr char SOURCE_PATH[] = "/.crosspoint/audio/.mp3-player-cover-source.tmp";
 constexpr size_t CHUNK = 4096;
 constexpr size_t MAX_PROBE = 128 * 1024;
-constexpr int ARTWORK_MAX_WIDTH = 552;
-constexpr int ARTWORK_MAX_HEIGHT = 700;
 using Mp3Metadata::ImageFormat;
 
 void removeIfPresent(const char* path) {
@@ -43,7 +41,7 @@ bool extract(HalFile& source, const Mp3Metadata::Picture& picture, uint8_t* buff
 
 // Keep the original aspect ratio while using the existing thumbnail converters
 // (their default is fill rather than fit). Probe before decoder allocations.
-bool convertCover(const std::string& path, uint8_t* buffer) {
+bool convertCover(const std::string& path, uint8_t* buffer, const char* outputPath, int maxWidth, int maxHeight) {
   HalFile image;
   if (!Storage.openFileForRead("MP3", path, image) || image.isDirectory()) return false;
   const uint64_t bytes = image.fileSize64();
@@ -64,14 +62,14 @@ bool convertCover(const std::string& path, uint8_t* buffer) {
       dims.width > 2048 || dims.height > 3072 ||
       int32_t{dims.width} * dims.height > 4 * 1024 * 1024 ||
       dims.width > 10 * dims.height || dims.height > 10 * dims.width || !image.seek64(0)) return false;
-  int width = ARTWORK_MAX_WIDTH, height = ARTWORK_MAX_HEIGHT;
-  if (int32_t{dims.width} * ARTWORK_MAX_HEIGHT >= int32_t{dims.height} * ARTWORK_MAX_WIDTH) {
-    height = std::max(1, ARTWORK_MAX_WIDTH * dims.height / dims.width);
+  int width = maxWidth, height = maxHeight;
+  if (int32_t{dims.width} * maxHeight >= int32_t{dims.height} * maxWidth) {
+    height = std::max(1, maxWidth * dims.height / dims.width);
   } else {
-    width = std::max(1, ARTWORK_MAX_HEIGHT * dims.width / dims.height);
+    width = std::max(1, maxHeight * dims.width / dims.height);
   }
   HalFile bmp;
-  if (!Storage.openFileForWrite("MP3", Mp3Artwork::CACHE_PATH, bmp)) return false;
+  if (!Storage.openFileForWrite("MP3", outputPath, bmp)) return false;
   const bool converted = format == ImageFormat::Jpeg
       ? JpegToBmpConverter::jpegFileTo1BitBmpStreamWithSize(image, bmp, width, height)
       : PngToBmpConverter::pngFileTo1BitBmpStreamWithSize(image, bmp, width, height);
@@ -86,14 +84,14 @@ bool convertCover(const std::string& path, uint8_t* buffer) {
   }
   const bool closed = bmp.close();
   if (converted && closed) return true;
-  removeIfPresent(Mp3Artwork::CACHE_PATH);
+  removeIfPresent(outputPath);
   return false;
 }
 }  // namespace
 
 void Mp3Artwork::clear() {
   ready = false;
-  removeIfPresent(CACHE_PATH);
+  removeIfPresent(outputPath);
   removeIfPresent(SOURCE_PATH);
 }
 
@@ -112,7 +110,7 @@ void Mp3Artwork::load(const std::string& path) {
   if (metadata.picture.format != ImageFormat::None) {
     const bool extracted = extract(mp3, metadata.picture, scratch.get());
     mp3.close();
-    if (extracted) ready = convertCover(SOURCE_PATH, scratch.get());
+    if (extracted) ready = convertCover(SOURCE_PATH, scratch.get(), outputPath, maxWidth, maxHeight);
     removeIfPresent(SOURCE_PATH);
     if (ready) return;
   } else {
@@ -122,7 +120,7 @@ void Mp3Artwork::load(const std::string& path) {
   const std::string folder = slash == std::string::npos ? "/" : path.substr(0, slash + 1);
   for (const char* name : {"cover.jpg", "cover.jpeg", "cover.png"}) {
     const std::string candidate = folder + name;
-    if (Storage.exists(candidate.c_str()) && convertCover(candidate, scratch.get())) {
+    if (Storage.exists(candidate.c_str()) && convertCover(candidate, scratch.get(), outputPath, maxWidth, maxHeight)) {
       ready = true;
       return;
     }

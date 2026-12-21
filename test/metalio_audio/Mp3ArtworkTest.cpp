@@ -65,6 +65,11 @@ int main(int argc, char** argv) {
   fake::failJpeg = false;
   art.load(song);
   assert(art.hasCover());
+  Mp3Artwork thumb("/.crosspoint/audio/.library-0.bmp", 240, 240);
+  thumb.load(song);
+  assert(thumb.hasCover() && Storage.exists(thumb.cachePath()) && cached() == "Jj");
+  thumb.clear();
+  assert(!Storage.exists(thumb.cachePath()) && art.hasCover() && cached() == "Jj");
   art.clear();
   assert(!art.hasCover() && !Storage.exists(Mp3Artwork::CACHE_PATH));
   assert(fake::allocations == 0 && fake::openFiles == 0);

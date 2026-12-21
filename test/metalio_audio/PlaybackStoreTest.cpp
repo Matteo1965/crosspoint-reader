@@ -75,6 +75,26 @@ int main(int argc, char** argv) {
   const std::string other = "/audiobooks/single.mp3";
   std::ofstream(fake::physical(other)) << "another book";
   assert(previousTrack(other).empty() && nextTrack(other).empty());
+  for (int i = 8; i >= 1; --i) {
+    const auto folder = "/audiobooks/Book" + std::to_string(i);
+    std::filesystem::create_directories(fake::physical(folder));
+    std::ofstream(fake::physical(folder + "/10.mp3")) << "track";
+    std::ofstream(fake::physical(folder + "/2.MP3")) << "first track";
+  }
+  std::filesystem::create_directories(fake::physical("/audiobooks/Empty"));
+  std::filesystem::create_directories(fake::physical("/audiobooks/.Hidden"));
+  std::ofstream(fake::physical("/audiobooks/.Hidden/1.mp3")) << "hidden";
+  auto books = bookPage("", PageDirection::FromAnchor);
+  assert(books.count == 6 && !books.hasPrevious && books.hasNext);
+  assert(books.books[0].folder == "/audiobooks" && books.books[0].firstTrack == other);
+  assert(books.books[1].folder == "/audiobooks/Book" && books.books[1].firstTrack == a);
+  assert(books.books[2].firstTrack == "/audiobooks/Book1/2.MP3");
+  const auto second = bookPage(books.books[5].folder, PageDirection::After);
+  assert(second.count == 4 && second.hasPrevious && !second.hasNext);
+  assert(second.books[0].folder == "/audiobooks/Book5" && second.books[3].folder == "/audiobooks/Book8");
+  const auto back = bookPage(second.books[0].folder, PageDirection::Before);
+  assert(back.count == 6 && !back.hasPrevious && back.hasNext);
+  for (size_t i = 0; i < back.count; ++i) assert(back.books[i].folder == books.books[i].folder);
   assert(loadLastTrack().path.empty());
   assert(saveLastTrack(b, true, true));
   auto last = loadLastTrack();
@@ -86,6 +106,14 @@ int main(int argc, char** argv) {
   last = loadLastTrack();
   assert(last.path == b && !last.active && last.bluetooth);
   assert(!saveLastTrack("/audiobooks/Book/3.txt", true, false));
+  // Simulate upgrading from 077, where only the global last-track record exists.
+  for (const auto& entry : std::filesystem::directory_iterator(fake::physical("/.crosspoint/audio"))) {
+    if (entry.path().extension() == ".book") std::filesystem::remove(entry.path());
+  }
+  assert(saveLastTrack(other, false, false));
+  assert(loadBookLastTrack("/audiobooks/Book").path == b && loadBookLastTrack("/audiobooks/Book").bluetooth);
+  assert(loadBookLastTrack("/audiobooks").path == other);
+  assert(loadBookLastTrack("/audiobooks/Empty").path.empty());
   assert(saveLastTrack(a, true, false));
   assert(savePosition(b, 0) && loadPosition(b) == 0);
   std::ofstream(fake::physical(a), std::ios::app) << "changed";

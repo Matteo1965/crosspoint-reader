@@ -1,4 +1,5 @@
 #include "MetalioVolumeKeys.h"
+#include "Mp3LibraryLayout.h"
 #include "Mp3PlayerLayout.h"
 #include "Mp3PlayerIcons.h"
 #include "components/themes/roundedraff/RoundedRaffHomeAlignment.h"
@@ -88,7 +89,42 @@ void checkChapterPage(int width, int height, fui::Insets safe, int rows) {
   }
 }
 
+void checkLibraryPage(int width, int height, int columns) {
+  Target target;
+  target.height = 29;
+  fui::DeviceContext device;
+  device.width = width;
+  device.height = height;
+  device.hasTouch = true;
+  device.minTouchSize = 44;
+  device.safeArea = {1, 1, 8, 1};
+  fui::InputSnapshot input;
+  fui::InteractionBuffer<24> interactions;
+  fui::Frame<24> frame(target, device, input, interactions);
+  auto theme = fui::themeTokensForLineHeight(29);
+  fui::Screen<24> screen(frame, theme);
+  screen.setContentMarginFromScreen({107, 0, 0, 0});
+  const auto gap = theme.spaceSm;
+  screen.insetContent({gap, gap, gap, gap});
+  const int control = std::max<int>(theme.minTouchSize, target.height + 8);
+  const auto top = screen.takeTop(control, gap);
+  const auto bottom = screen.takeBottom(control, gap);
+  const auto body = screen.body();
+  for (int i = 0; i < 6; ++i) {
+    const auto rect = Mp3LibraryLayout::cell(body, i, gap);
+    assert(rect.width >= 44 && rect.height - 2 * target.height - 2 * gap > 0);
+    assert(rect.y >= top.bottom() && rect.bottom() <= bottom.y && rect.right() <= body.right());
+    if (i % columns) assert(Mp3LibraryLayout::cell(body, i-1, gap).right() <= rect.x);
+    if (i >= columns) assert(Mp3LibraryLayout::cell(body, i-columns, gap).bottom() <= rect.y);
+    assert(frame.hit(rect, 1, i));
+  }
+  assert(interactions.count() == 6 && !interactions.overflowed());
+  std::printf("Audio library %dx%d: 6 visible non-overlapping cards\n", width, height);
+}
+
 int main() {
+  checkLibraryPage(456, 811, 2);
+  checkLibraryPage(811, 456, 3);
   checkChapterPage(456, 811, {1, 1, 8, 1}, 10);
   checkChapterPage(456, 811, {8, 1, 1, 1}, 10);
   checkChapterPage(811, 456, {1, 1, 1, 8}, 5);

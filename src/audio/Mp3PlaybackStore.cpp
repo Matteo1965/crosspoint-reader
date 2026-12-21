@@ -24,11 +24,11 @@ struct Position {
   uint64_t bytes;
   uint32_t magic, modified, seconds, pathLength;
 };
-std::string positionPath(const std::string& path) {
+std::string hashedPath(const std::string& path, const char* extension) {
   uint64_t hash = 14695981039346656037ULL;
   for (unsigned char c : path) hash = (hash ^ c) * 1099511628211ULL;
   char name[64];
-  snprintf(name, sizeof(name), "%s/%016llx.pos", DIR, static_cast<unsigned long long>(hash));
+  snprintf(name, sizeof(name), "%s/%016llx.%s", DIR, static_cast<unsigned long long>(hash), extension);
   return name;
 }
 
@@ -55,12 +55,13 @@ bool orderedBefore(const std::string& a, const std::string& b) {
   if (FsHelpers::naturalLess(b, a)) return false;
   return a < b;
 }
-}  // namespace
-
-namespace Mp3PlaybackStore {
-LastTrack loadLastTrack() {
+std::string trackFolder(const std::string& path) {
+  const size_t slash = path.find_last_of('/');
+  return slash == 0 ? "/" : path.substr(0, slash);
+}
+Mp3PlaybackStore::LastTrack loadTrackRecord(const char* recordPath) {
   HalFile in;
-  if (!Storage.exists(LAST_TRACK) || !Storage.openFileForRead("MP3", LAST_TRACK, in)) return {};
+  if (!Storage.exists(recordPath) || !Storage.openFileForRead("MP3", recordPath, in)) return {};
   LastRecord record{};
   if (in.read(&record, sizeof(record)) != static_cast<int>(sizeof(record)) ||
       record.magic != LAST_MAGIC || record.flags > 3 || record.pathLength == 0 ||
@@ -74,22 +75,54 @@ LastTrack loadLastTrack() {
   if (!identity(path, expected) || expected.bytes != record.bytes || expected.modified != record.modified) return {};
   return {std::move(path), (record.flags & 1u) != 0, (record.flags & 2u) != 0};
 }
+}  // namespace
+
+namespace Mp3PlaybackStore {
+LastTrack loadLastTrack() { return loadTrackRecord(LAST_TRACK); }
+
+LastTrack loadBookLastTrack(const std::string& folder) {
+  auto last = loadLastTrack();
+  if (!last.path.empty() && trackFolder(last.path) == folder) return last;
+  last = loadTrackRecord(hashedPath(folder, "book").c_str());
+  if (!last.path.empty() && trackFolder(last.path) == folder) return last;
+  return {};
+}
+
 
 bool saveLastTrack(const std::string& path, bool active, bool bluetooth) {
   if (path.empty() || path.size() > MAX_TRACK_PATH || path.front() != '/' ||
       !FsHelpers::checkFileExtension(std::string_view(path), ".mp3")) return false;
   Position pos{};
   if (!identity(path, pos)) return false;
+  const auto folder = trackFolder(path);
+  const auto previous = loadLastTrack();
+  if (!previous.path.empty() && trackFolder(previous.path) != folder) {
+    // Migrate the 077 global record (or repair a missed book write) before replacing it.
+    const auto previousFolder = trackFolder(previous.path);
+    const auto previousKey = hashedPath(previousFolder, "book");
+    const auto recorded = loadTrackRecord(previousKey.c_str());
+    Position old{};
+    if ((recorded.path != previous.path || recorded.active != previous.active ||
+         recorded.bluetooth != previous.bluetooth) && identity(previous.path, old)) {
+      const LastRecord oldRecord{old.bytes, LAST_MAGIC, old.modified,
+                                 (previous.active ? 1u : 0u) | (previous.bluetooth ? 2u : 0u), old.pathLength};
+      writeState(previousKey, &oldRecord, sizeof(oldRecord), previous.path);
+    }
+  }
   const LastRecord record{pos.bytes, LAST_MAGIC, pos.modified,
                           (active ? 1u : 0u) | (bluetooth ? 2u : 0u), pos.pathLength};
-  return writeState(LAST_TRACK, &record, sizeof(record), path);
+  const bool saved = writeState(LAST_TRACK, &record, sizeof(record), path);
+  // Keep the global wake/resume record authoritative; a failed per-book
+  // checkpoint must not prevent playback or disarming the wake record.
+  if (saved) writeState(hashedPath(folder, "book"), &record, sizeof(record), path);
+  return saved;
 }
 
 uint32_t loadPosition(const std::string& path) {
   Position expected{};
   if (!identity(path, expected)) return 0;
   HalFile in;
-  const auto stored = positionPath(path);
+  const auto stored = hashedPath(path, "pos");
   if (!Storage.exists(stored.c_str()) || !Storage.openFileForRead("MP3", stored, in)) return 0;
   Position saved{};
   if (in.read(&saved, sizeof(saved)) != static_cast<int>(sizeof(saved)) || saved.magic != MAGIC ||
@@ -109,7 +142,7 @@ bool savePosition(const std::string& path, uint32_t seconds) {
   Position pos{};
   if (!identity(path, pos)) return false;
   pos.seconds = seconds;
-  return writeState(positionPath(path), &pos, sizeof(pos), path);
+  return writeState(hashedPath(path, "pos"), &pos, sizeof(pos), path);
 }
 
 uint8_t loadVolume() {
@@ -177,6 +210,58 @@ ChapterPage chapterPage(const std::string& path, const std::string& anchor, Page
     page.names[i] = entry;
   }
   if (backwards) std::reverse(page.names.begin(), page.names.begin() + page.count);
+  page.hasPrevious = backwards ? overflow : opposite;
+  page.hasNext = backwards ? opposite : overflow;
+  return page;
+}
+static bool hasDirectMp3(const std::string& folder) {
+  auto dir = Storage.open(folder.c_str());
+  if (!dir || !dir.isDirectory()) return false;
+  char name[500];
+  for (auto file = dir.openNextFile(); file; file = dir.openNextFile()) {
+    if (!file.isDirectory() && file.getName(name, sizeof(name)) && name[0] != '.' &&
+        FsHelpers::checkFileExtension(std::string_view{name}, ".mp3")) return true;
+  }
+  return false;
+}
+
+BookPage bookPage(const std::string& anchor, PageDirection direction) {
+  BookPage page;
+  const bool backwards = direction == PageDirection::Before;
+  const auto comesFirst = [&](const std::string& a, const std::string& b) {
+    return backwards ? orderedBefore(b, a) : orderedBefore(a, b);
+  };
+  bool overflow = false;
+  bool opposite = false;
+  const auto addFolder = [&](const std::string& folder) {
+    if (!hasDirectMp3(folder)) return;
+    if (!comesFirst(anchor, folder) && !(direction == PageDirection::FromAnchor && folder == anchor)) {
+      opposite = true;
+      return;
+    }
+    size_t i = 0;
+    while (i < page.count && comesFirst(page.books[i].folder, folder)) ++i;
+    if (page.count == BOOK_PAGE_SIZE) overflow = true;
+    if (i == BOOK_PAGE_SIZE) return;
+    if (page.count < BOOK_PAGE_SIZE) ++page.count;
+    std::rotate(page.books.begin() + i, page.books.begin() + page.count - 1, page.books.begin() + page.count);
+    page.books[i].folder = folder;
+  };
+  addFolder(LIBRARY_ROOT);
+  auto dir = Storage.open(LIBRARY_ROOT);
+  if (!dir || !dir.isDirectory()) return page;
+  char name[500];
+  for (auto file = dir.openNextFile(); file; file = dir.openNextFile()) {
+    if (!file.isDirectory() || !file.getName(name, sizeof(name)) || name[0] == '.') continue;
+    file.close();
+    addFolder(std::string(LIBRARY_ROOT) + "/" + name);
+  }
+  dir.close();
+  if (backwards) std::reverse(page.books.begin(), page.books.begin() + page.count);
+  // Only fully scan the chapters of the retained books for their natural first track.
+  for (size_t i = 0; i < page.count; ++i) {
+    page.books[i].firstTrack = nextTrack(page.books[i].folder + "/");
+  }
   page.hasPrevious = backwards ? overflow : opposite;
   page.hasNext = backwards ? opposite : overflow;
   return page;
