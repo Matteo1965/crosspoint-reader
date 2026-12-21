@@ -109,12 +109,12 @@ void checkLibraryPage(int width, int height, int columns) {
   const int control = std::max<int>(theme.minTouchSize, target.height + 8);
   const auto footer = screen.takeBottom(control, gap);
   const auto navigation = screen.takeBottom(control, 0);
-  const auto resume = Mp3LibraryLayout::column(footer, 0, 2);
-  const auto browse = Mp3LibraryLayout::column(footer, 1, 2);
+  const auto resume = Mp3LibraryLayout::column(footer, Mp3LibraryLayout::RESUME_COLUMN, 2);
+  const auto browse = Mp3LibraryLayout::column(footer, Mp3LibraryLayout::BROWSE_COLUMN, 2);
   const auto prev = Mp3LibraryLayout::column(navigation, 0, 3);
   const auto counter = Mp3LibraryLayout::column(navigation, 1, 3);
   const auto next = Mp3LibraryLayout::column(navigation, 2, 3);
-  assert(resume.right() == browse.x && browse.right() == footer.right());
+  assert(browse.right() == resume.x && resume.right() == footer.right());
   assert(prev.right() == counter.x && counter.right() == next.x && next.right() == navigation.right());
   assert(navigation.bottom() < footer.y);
   assert(frame.hit(resume, 1, -3) && frame.hit(browse, 1, -4));
@@ -226,6 +226,17 @@ int main() {
   static_assert(new079.left == old078.left - 27 && new079.right == old078.right + 27);
   static_assert(expandedCover(456, 416, 20, 35).left == 0);
   static_assert(expandedCover(456, 416, 20, 35).right == 456);
+  // Typical tall cover regains its original 720 physical rows without touching the progress bar.
+  constexpr auto nativeTall = placeCover(315, 480, 416, 8, 494, 4);
+  static_assert(nativeTall.width == 315 && nativeTall.height == 480 && nativeTall.top == 8);
+  constexpr auto nativeExtraTall = placeCover(315, 490, 416, 8, 494, 4);
+  static_assert(nativeExtraTall.width == 315 && nativeExtraTall.height == 490 && nativeExtraTall.top == 0);
+  constexpr auto nativeNormal = placeCover(310, 466, 416, 8, 494, 4);
+  static_assert(nativeNormal.top == 8 && nativeNormal.width == 310 && nativeNormal.height == 466);
+  constexpr auto tooTall = placeCover(315, 600, 416, 8, 494, 4);
+  static_assert(tooTall.top == 0 && tooTall.height == 490 && tooTall.width == 257);
+  constexpr auto tooWide = placeCover(600, 400, 416, 8, 494, 4);
+  static_assert(tooWide.top == 8 && tooWide.width == 416 && tooWide.height == 277);
   constexpr auto tall = fitCover(315, 480, 416, 466);
   static_assert(tall.width == 305 && tall.height == 466);
   constexpr auto wide = fitCover(600, 400, 416, 466);

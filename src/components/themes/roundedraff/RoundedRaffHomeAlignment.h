@@ -28,4 +28,16 @@ constexpr CoverSize fitCover(int width, int height, int maxWidth, int maxHeight)
   }
   return {std::max(1, static_cast<int>(static_cast<long long>(width) * maxHeight / height)), maxHeight};
 }
+// Use the original thumbnail dimensions whenever it fits between the header
+// and progress bar. Borrow the existing vertical padding before resampling.
+struct CoverPlacement {
+  int top;
+  int width;
+  int height;
+};
+constexpr CoverPlacement placeCover(int width, int height, int maxWidth, int preferredTop, int progressTop,
+                                    int minGap) {
+  const auto size = fitCover(width, height, maxWidth, progressTop - minGap);
+  return {std::max(0, std::min(preferredTop, progressTop - minGap - size.height)), size.width, size.height};
+}
 }  // namespace RoundedRaffHomeAlignment

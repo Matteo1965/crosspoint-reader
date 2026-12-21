@@ -64,6 +64,16 @@ void drawScrollBar(const GfxRenderer& renderer, Rect rect, int itemCount, int pa
 
 }  // namespace
 int coverWidth = 0;
+#if HU_METALIO_MP3
+namespace {
+constexpr int kHomeCoverTop = 8;
+constexpr int kHomeProgressGap = 20;
+constexpr int kHomeMinProgressGap = 4;
+// Geometry belongs to the same cached home cover as coverWidth.
+int homeCoverDrawTop = kHomeCoverTop;
+int homeCoverDrawHeight = RoundedRaffMetrics::values.homeCoverHeight;
+}  // namespace
+#endif
 
 void RoundedRaffTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle,
                                   const bool backButton) const {
@@ -108,7 +118,8 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
       std::string coverPath = book.coverBmpPath;
       bool hasCover = true;
 #if HU_METALIO_MP3
-      int drawnHeight = RoundedRaffMetrics::values.homeCoverHeight;
+      homeCoverDrawTop = kHomeCoverTop;
+      homeCoverDrawHeight = RoundedRaffMetrics::values.homeCoverHeight;
       int drawnWidth = coverWidth;
 #endif
       if (coverPath.empty()) {
@@ -123,20 +134,23 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
           Bitmap bitmap(file);
           if (bitmap.parseHeaders() == BmpReaderError::Ok) {
 #if HU_METALIO_MP3
-            // A thumbnail can exceed the slot height (e.g. minimum-width generation).
-            // Fit the whole image instead of cropping the top/bottom of the cover.
-            // Keep the original width for the requested progress/menu alignment.
+            // Borrow the unused vertical padding so a tall thumbnail stays
+            // pixel-for-pixel, without moving the progress bar or menu.
             coverWidth = std::clamp(renderer.bitmapWidth(bitmap), 1, tileWidth);
             drawnWidth = coverWidth;
-            const auto fitted = RoundedRaffHomeAlignment::fitCover(
-                renderer.bitmapWidth(bitmap), renderer.bitmapHeight(bitmap), tileWidth,
-                RoundedRaffMetrics::values.homeCoverHeight);
-            if (fitted.width > 0 && fitted.height > 0 && renderer.drawBitmap(
-                    bitmap, tileX + (tileWidth - fitted.width) / 2, imgY, fitted.width, fitted.height)) {
-              drawnWidth = fitted.width;
-              drawnHeight = fitted.height;
-              renderer.maskRoundedRectOutsideCorners(tileX + (tileWidth - drawnWidth) / 2, imgY, drawnWidth,
-                                                     drawnHeight, kCoverRadius, Color::White);
+            const auto placement = RoundedRaffHomeAlignment::placeCover(
+                renderer.bitmapWidth(bitmap), renderer.bitmapHeight(bitmap), tileWidth, kHomeCoverTop,
+                kHomeCoverTop + RoundedRaffMetrics::values.homeCoverHeight + kHomeProgressGap,
+                kHomeMinProgressGap);
+            if (placement.width > 0 && placement.height > 0 &&
+                renderer.drawBitmap(bitmap, tileX + (tileWidth - placement.width) / 2,
+                                    tileY + placement.top, placement.width, placement.height)) {
+              drawnWidth = placement.width;
+              homeCoverDrawTop = placement.top;
+              homeCoverDrawHeight = placement.height;
+              renderer.maskRoundedRectOutsideCorners(tileX + (tileWidth - drawnWidth) / 2,
+                                                     tileY + homeCoverDrawTop, drawnWidth,
+                                                     homeCoverDrawHeight, kCoverRadius, Color::White);
             } else {
               hasCover = false;
             }
@@ -162,8 +176,8 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
 
       // Draw either way
 #if HU_METALIO_MP3
-      renderer.drawRoundedRect(tileX + (tileWidth - drawnWidth) / 2, imgY, drawnWidth, drawnHeight,
-                               1, kCoverRadius, true);
+      renderer.drawRoundedRect(tileX + (tileWidth - drawnWidth) / 2, tileY + homeCoverDrawTop, drawnWidth,
+                               homeCoverDrawHeight, 1, kCoverRadius, true);
 #else
       renderer.drawRoundedRect(tileX + (tileWidth - coverWidth) / 2, imgY, coverWidth,
                                RoundedRaffMetrics::values.homeCoverHeight, 1, kCoverRadius, true);
@@ -183,6 +197,19 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
       coverRendered = coverBufferStored;  // Only consider it rendered if we successfully stored the buffer
     }
 
+#if HU_METALIO_MP3
+    const int coverY = tileY + homeCoverDrawTop;
+    const int coverBottom = coverY + homeCoverDrawHeight;
+    if (homeCoverDrawTop > 0) {
+      renderer.fillRoundedRect(tileX, tileY, tileWidth, homeCoverDrawTop, kRowRadius,
+                               true, true, false, false, Color::White);
+    }
+    renderer.fillRect(tileX, coverY, (tileWidth - coverWidth) / 2, homeCoverDrawHeight, false);
+    renderer.fillRect(tileX + (tileWidth + coverWidth) / 2, coverY,
+                      (tileWidth - coverWidth) / 2, homeCoverDrawHeight, false);
+    renderer.fillRoundedRect(tileX, coverBottom, tileWidth, tileY + tileHeight - coverBottom, kRowRadius,
+                             false, false, true, true, Color::White);
+#else
     renderer.fillRoundedRect(tileX, tileY, tileWidth, imgY - tileY, kRowRadius, true, true, false, false,
                              Color::White);
     renderer.fillRect(tileX, imgY, (tileWidth - coverWidth) / 2, RoundedRaffMetrics::values.homeCoverHeight,
@@ -192,6 +219,7 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
     renderer.fillRoundedRect(tileX, imgY + RoundedRaffMetrics::values.homeCoverHeight, tileWidth,
                              tileHeight - (imgY - tileY + RoundedRaffMetrics::values.homeCoverHeight), kRowRadius,
                              false, false, true, true, Color::White);
+#endif
 
     // Book progress sits below the cover, separate from the cached cover image.
     // Unknown progress stays an empty track; it never triggers EPUB pagination.
@@ -204,7 +232,11 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
     const int progressX = rect.x + progressInset;
     const int progressWidth = rect.width - 2 * progressInset;
 #endif
+#if HU_METALIO_MP3
+    const int progressY = tileY + kHomeCoverTop + RoundedRaffMetrics::values.homeCoverHeight + kHomeProgressGap;
+#else
     const int progressY = imgY + RoundedRaffMetrics::values.homeCoverHeight + 20;
+#endif
     if (progressWidth > 0 && progressY + 8 < tileY + tileHeight) {
       renderer.fillRect(progressX, progressY, progressWidth, 6, false);
       renderer.drawRect(progressX, progressY, progressWidth, 6);

@@ -211,8 +211,8 @@ void Mp3LibraryActivity::buildScreen(UiScreen& screen) {
   labelStyle.bold = true;
   labelStyle.maxLines = 1;
   labelStyle.align = fui::TextAlign::Center;
-  const auto resume = Mp3LibraryLayout::column(controls, 0, 2);
-  const auto browse = Mp3LibraryLayout::column(controls, 1, 2);
+  const auto resume = Mp3LibraryLayout::column(controls, Mp3LibraryLayout::RESUME_COLUMN, 2);
+  const auto browse = Mp3LibraryLayout::column(controls, Mp3LibraryLayout::BROWSE_COLUMN, 2);
   auto resumeStyle = labelStyle;
   if (last.path.empty()) resumeStyle.color = fui::Color::DarkGray;
   screen.target().text(resume, tr(STR_MP3_RESUME), resumeStyle);
