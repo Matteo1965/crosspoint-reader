@@ -16,7 +16,13 @@ class GfxRenderer;
 // trailing icon (e.g. search) becomes a header button.
 void catalogScreenHeader(UiAppHost::UiScreen& screen, const GfxRenderer& renderer, const char* title,
                          const freeink::ui::BitmapRef& trailingIcon = {},
+#if HU_METALIO_MP3
+                         freeink::ui::ActionId trailingAction = freeink::ui::NO_ACTION,
+                         const freeink::ui::BitmapRef& adjacentIcon = {},
+                         freeink::ui::ActionId adjacentAction = freeink::ui::NO_ACTION, int16_t adjacentValue = 0);
+#else
                          freeink::ui::ActionId trailingAction = freeink::ui::NO_ACTION);
+#endif
 
 // One line of a centered message block; bold marks a heading line.
 struct CatalogLine {

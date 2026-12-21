@@ -1127,6 +1127,14 @@ void loop() {
     return;
   }
 
+#if HU_METALIO_MP3
+  if (activityManager.audioSleepDue()) {
+    LOG_DBG("SLP", "Audiobook sleep timer expired");
+    enterDeepSleep();
+    return;
+  }
+#endif
+
   // After the exclusive-storage return: it saves settings to the SD card.
   handleSlideSwitch();
   halTiltSensor.update(SETTINGS.tiltPageTurn, SETTINGS.orientation, activityManager.isReaderActivity());
@@ -1287,7 +1295,12 @@ void loop() {
 #endif
   // CROSSPOINT_NO_AUTO_SLEEP=1 keeps the device awake on a test bench; the power key still sleeps it.
   const unsigned long sleepTimeoutMs = CROSSPOINT_NO_AUTO_SLEEP ? 0 : SETTINGS.getSleepTimeoutMs();
-  if (sleepTimeoutMs > 0 && millis() - lastActivityTime >= sleepTimeoutMs) {
+#if HU_METALIO_MP3
+  const bool deferIdleSleep = activityManager.audioSleepPending();
+#else
+  constexpr bool deferIdleSleep = false;
+#endif
+  if (sleepTimeoutMs > 0 && !deferIdleSleep && millis() - lastActivityTime >= sleepTimeoutMs) {
     LOG_DBG("SLP", "Auto-sleep triggered after %lu ms of inactivity", sleepTimeoutMs);
     enterDeepSleep(true);
     // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start

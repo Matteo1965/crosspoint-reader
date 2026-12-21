@@ -330,6 +330,22 @@ void ActivityManager::goToFileBrowser(std::string path) {
 }
 
 #if HU_METALIO_MP3
+bool ActivityManager::audioSleepDue() {
+  if (currentActivity && currentActivity->audioSleepDue()) return true;
+  for (const auto& activity : stackActivities) {
+    if (activity->audioSleepDue()) return true;
+  }
+  return false;
+}
+
+bool ActivityManager::audioSleepPending() const {
+  if (currentActivity && currentActivity->audioSleepPending()) return true;
+  for (const auto& activity : stackActivities) {
+    if (activity->audioSleepPending()) return true;
+  }
+  return false;
+}
+
 bool ActivityManager::goToAudio(bool resumeOnly) {
   if (!resumeOnly) {
     auto library = makeUniqueNoThrow<Mp3LibraryActivity>(renderer, mappedInput);

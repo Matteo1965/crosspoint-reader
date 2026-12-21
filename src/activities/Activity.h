@@ -45,6 +45,10 @@ class Activity {
 
   virtual bool skipLoopDelay() { return false; }
   virtual bool preventAutoSleep() { return false; }
+#if HU_METALIO_MP3
+  virtual bool audioSleepDue() { return false; }
+  virtual bool audioSleepPending() const { return false; }
+#endif
   // Exclusive storage activities suspend global controls and normal activity
   // transitions so no filesystem code races a raw SD-card owner.
   virtual bool requiresExclusiveStorageLoop() const { return false; }

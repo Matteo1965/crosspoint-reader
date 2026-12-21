@@ -8,6 +8,7 @@
 #include "audio/Mp3Artwork.h"
 #include "audio/Mp3PlaybackStore.h"
 #include "components/UiAppHost.h"
+#include "Mp3SleepTimer.h"
 
 class Mp3PlayerActivity final : public Activity, private UiAppHost {
  public:
@@ -16,6 +17,8 @@ class Mp3PlayerActivity final : public Activity, private UiAppHost {
   void onEnter() override;
   void onExit() override;
   void prepareForSleep() override;
+  bool audioSleepDue() override;
+  bool audioSleepPending() const override;
   void loop() override;
   void render(RenderLock&&) override;
   bool preventAutoSleep() override {
@@ -33,6 +36,10 @@ class Mp3PlayerActivity final : public Activity, private UiAppHost {
   bool sleeping = false;
   bool bluetoothPanel = false;
   bool chapterPanel = false;
+  bool timerPanel = false;
+  bool timerExpired = false;
+  Mp3SleepTimer::Timer sleepTimer;
+  uint32_t previousTimerMinutes = 0;
   Mp3PlaybackStore::ChapterPage chapters;
   size_t chapterRowsPerPage = 0;
   bool bluetoothOutput = false;
@@ -69,11 +76,15 @@ class Mp3PlayerActivity final : public Activity, private UiAppHost {
   void chapterAction(int value);
   void closeChapters();
   void buildChapterScreen(UiScreen& screen);
+  void timerAction(int16_t value);
+  void closeTimerPanel();
+  void updateTimerDisplay();
+  void buildTimerScreen(UiScreen& screen);
   void buildScreen(UiScreen& screen);
   static void screenEntry(UiScreen& screen, void* context);
   static void primaryEvent(const freeink::ui::ActionEvent&, void* context);
-  static void seekEvent(const freeink::ui::ActionEvent& event, void* context);
-  static void trackEvent(const freeink::ui::ActionEvent& event, void* context);
+  static void navigateEvent(const freeink::ui::ActionEvent& event, void* context);
+  static void timerEvent(const freeink::ui::ActionEvent& event, void* context);
   static void volumeEvent(const freeink::ui::ActionEvent& event, void* context);
   static void chapterEvent(const freeink::ui::ActionEvent& event, void* context);
   static void bluetoothEvent(const freeink::ui::ActionEvent& event, void* context);

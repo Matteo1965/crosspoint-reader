@@ -2,6 +2,7 @@
 #include "Mp3LibraryLayout.h"
 #include "Mp3PlayerLayout.h"
 #include "Mp3PlayerIcons.h"
+#include "Mp3SleepTimer.h"
 #include "components/themes/roundedraff/RoundedRaffHomeAlignment.h"
 
 #include <cassert>
@@ -200,7 +201,105 @@ void checkLibraryFooterRouting(int width, int height) {
   assert(tap(Mp3LibraryLayout::BROWSE_COLUMN, center) && state.browse == 2);
 }
 
+void checkTimerMenu(int width, int height) {
+  Target target;
+  target.height = 29;
+  fui::DeviceContext device;
+  device.width = width;
+  device.height = height;
+  device.hasTouch = true;
+  device.minTouchSize = 44;
+  device.safeArea = {1, 1, 8, 1};
+  fui::InputSnapshot input;
+  fui::InteractionBuffer<24> interactions;
+  fui::Frame<24> frame(target, device, input, interactions);
+  auto theme = fui::themeTokensForLineHeight(29);
+  fui::Screen<24> screen(frame, theme);
+  fui::HeaderProps header;
+  header.title = "Audio";
+  header.trailingIcon = Mp3PlayerIcons::Bluetooth;
+  header.trailingAction = 4;
+  header.trailingSize = 48;
+  header.trailingAdjacentIcon = Mp3PlayerIcons::SleepTimerOff;
+  header.trailingAdjacentAction = 5;
+  header.trailingAdjacentValue = Mp3SleepTimer::Open;
+  fui::header(frame, fui::Rect{0, 0, static_cast<int16_t>(width), 84}, header);
+  assert(interactions.count() == 2);
+  assert(interactions.data()[1].rect.right() <= interactions.data()[0].rect.x);
+  for (int i = 0; i < 2; ++i) {
+    auto rect = interactions.data()[i].rect;
+    input.touchReleased = true;
+    input.touchX = rect.x + rect.width / 2;
+    input.touchY = rect.y + rect.height / 2;
+    auto event = interactions.route(input);
+    assert(event.action == (i ? 5 : 4));
+    if (i) assert(event.value == Mp3SleepTimer::Open);
+  }
+  interactions.clear();
+  screen.setContentMarginFromScreen({107, 0, 40, 0});
+  const int16_t gap = theme.spaceSm;
+  screen.insetContent({gap, gap, gap, gap});
+  screen.takeTop(target.height, gap);
+  const int count = sizeof(Mp3SleepTimer::Options) / sizeof(Mp3SleepTimer::Options[0]);
+  const int columns = Mp3PlayerLayout::timerColumns(frame.screen());
+  const int16_t rowHeight = Mp3PlayerLayout::timerRowHeight(screen.body().height, theme.rowHeight, gap, count, columns);
+  assert(rowHeight >= theme.minTouchSize);
+  for (int i = 0; i < count; i += columns) {
+    const auto row = screen.takeTop(rowHeight, gap);
+    for (int j = 0; j < columns && i + j < count; ++j) {
+      auto rect = Mp3PlayerLayout::timerCell(row, gap, columns, count, i + j);
+      fui::ButtonProps button;
+      button.action = 5;
+      button.value = Mp3SleepTimer::Options[i+j];
+      button.label = "Timer";
+      screen.button(button, rect);
+    }
+  }
+  assert(interactions.count() == 7 && !interactions.overflowed());
+  for (int i = 0; i < count; ++i) {
+    auto rect = interactions.data()[i].rect;
+    assert(rect.y >= 107 && rect.bottom() <= height - 40);
+    for (int j = 0; j < i; ++j) {
+      auto other = interactions.data()[j].rect;
+      assert(rect.right() <= other.x || other.right() <= rect.x ||
+             rect.bottom() <= other.y || other.bottom() <= rect.y);
+    }
+    input.touchX = rect.x + rect.width / 2;
+    input.touchY = rect.y + rect.height / 2;
+    const auto event = interactions.route(input);
+    assert(event.action == 5 && event.value == Mp3SleepTimer::Options[i]);
+  }
+  std::printf("Sleep timer menu %dx%d: all seven options and header buttons route separately\n", width, height);
+}
+
+void checkSleepTimer() {
+  using namespace Mp3SleepTimer;
+  Timer timer;
+  assert(!timer.active() && !timer.expires(100, true) && !timer.defersIdleSleep(true));
+  assert(!timer.set(13, 0) && !timer.active());
+  const uint32_t start = UINT32_MAX - 1000;
+  assert(timer.set(15, start) && timer.active());
+  assert(timer.defersIdleSleep(false) && timer.defersIdleSleep(true));
+  assert(timer.remainingMinutes(start) == 15);
+  assert(!timer.expires(start + 899999u, true));
+  assert(timer.remainingMinutes(start + 899999u) == 1);
+  assert(timer.expires(start + 900000u, false));
+  assert(timer.remainingMinutes(start + 900000u) == 0);
+  assert(timer.set(ChapterEnd, 0));
+  assert(!timer.defersIdleSleep(false) && timer.defersIdleSleep(true));
+  assert(!timer.expires(0xffffffffu, false) && timer.expires(100, true));
+  timer.clear();
+  assert(!timer.active() && !timer.expires(100, true));
+  assert(timer.set(30, 0) && timer.set(60, 1000));
+  assert(!timer.expires(1800000, false) && timer.expires(3601000, false));
+  assert(timer.set(Off, 0) && !timer.active());
+  std::puts("Audio sleep timer: off, duration, chapter end, reset and millis rollover PASS");
+}
+
 int main() {
+  checkSleepTimer();
+  checkTimerMenu(456, 811);
+  checkTimerMenu(811, 456);
   checkLibraryFooterRouting(456, 811);
   checkLibraryFooterRouting(811, 456);
   checkLibraryPage(456, 811, 2);

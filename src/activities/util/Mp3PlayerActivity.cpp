@@ -22,9 +22,9 @@ namespace mp3Icons = Mp3PlayerIcons;
 namespace {
 constexpr fui::ActionId PLAY_PAUSE = 1;
 constexpr fui::ActionId VOLUME = 2;
-constexpr fui::ActionId SEEK = 3;
+constexpr fui::ActionId NAVIGATE = 3;
 constexpr fui::ActionId BLUETOOTH = 4;
-constexpr fui::ActionId TRACK = 5;
+constexpr fui::ActionId TIMER = 5;
 constexpr fui::ActionId CHAPTER = 6;
 constexpr int CHAPTER_OPEN = -1;
 constexpr int CHAPTER_PREV = -2;
@@ -54,8 +54,8 @@ void Mp3PlayerActivity::onEnter() {
   resetUi();
   app.on(PLAY_PAUSE, &Mp3PlayerActivity::primaryEvent, this);
   app.on(VOLUME, &Mp3PlayerActivity::volumeEvent, this);
-  app.on(SEEK, &Mp3PlayerActivity::seekEvent, this);
-  app.on(TRACK, &Mp3PlayerActivity::trackEvent, this);
+  app.on(NAVIGATE, &Mp3PlayerActivity::navigateEvent, this);
+  app.on(TIMER, &Mp3PlayerActivity::timerEvent, this);
   app.on(BLUETOOTH, &Mp3PlayerActivity::bluetoothEvent, this);
   app.on(CHAPTER, &Mp3PlayerActivity::chapterEvent, this);
   app.setScreen(&Mp3PlayerActivity::screenEntry, this);
@@ -80,8 +80,21 @@ void Mp3PlayerActivity::onExit() {
 }
 
 void Mp3PlayerActivity::prepareForSleep() {
+  if (sleeping) return;
   sleeping = true;
+  const bool finished = timerExpired && player.state() == MetalioMp3Player::State::Finished;
   stopAndSave();
+  if (timerExpired) {
+    // At EOF resume at the next chapter, without starting a decoder before sleep.
+    const auto next = finished ? Mp3PlaybackStore::nextTrack(path) : std::string{};
+    const bool savedNext = !next.empty() && Mp3PlaybackStore::savePosition(next, 0) &&
+                           Mp3PlaybackStore::saveLastTrack(next, true, preferBluetooth);
+    if (!next.empty() && !savedNext) LOG_ERR("MP3", "Cannot save next chapter for wake");
+    if (!savedNext && !Mp3PlaybackStore::saveLastTrack(path, true, preferBluetooth)) {
+      LOG_ERR("MP3", "Cannot save audiobook for wake");
+    }
+    sleepTimer.clear();
+  }
   bluetooth.end();
   bluetoothOutput = bluetoothPanel = false;
   artwork.clear();
@@ -121,6 +134,7 @@ void Mp3PlayerActivity::stopAndSave() {
   } else if (playbackObserved && player.elapsedSeconds() != savedPosition) {
     const auto position = player.elapsedSeconds();
     if (Mp3PlaybackStore::savePosition(path, position)) savedPosition = position;
+    else if (timerExpired) LOG_ERR("MP3", "Cannot save sleep timer playback position");
   }
   playbackObserved = false;
 }
@@ -208,17 +222,21 @@ void Mp3PlayerActivity::primaryEvent(const fui::ActionEvent&, void* context) {
   self->primary();
 }
 
-void Mp3PlayerActivity::seekEvent(const fui::ActionEvent& event, void* context) {
+void Mp3PlayerActivity::navigateEvent(const fui::ActionEvent& event, void* context) {
   auto* self = static_cast<Mp3PlayerActivity*>(context);
   self->app.clearTapFlash();
-  self->seekBy(event.value);
+  if (event.value == -1 || event.value == 1) {
+    self->changeTrack(event.value);
+    self->requestUpdate();
+  } else if (event.value == -30 || event.value == 30) {
+    self->seekBy(event.value);
+  }
 }
 
-void Mp3PlayerActivity::trackEvent(const fui::ActionEvent& event, void* context) {
+void Mp3PlayerActivity::timerEvent(const fui::ActionEvent& event, void* context) {
   auto* self = static_cast<Mp3PlayerActivity*>(context);
   self->app.clearTapFlash();
-  self->changeTrack(event.value);
-  self->requestUpdate();
+  self->timerAction(event.value);
 }
 
 void Mp3PlayerActivity::volumeEvent(const fui::ActionEvent& event, void* context) {
@@ -298,8 +316,9 @@ void Mp3PlayerActivity::pollBluetooth() {
       RenderLock lock;
       closeRouting();
       bluetoothOutput = false;
-      if (chapterPanel) mappedInput.discardBufferedTouch();
+      if (chapterPanel || timerPanel) mappedInput.discardBufferedTouch();
       chapterPanel = false;
+      timerPanel = false;
       chapters = {};
       bluetoothPanel = true;
       bluetoothPage = 0;
@@ -441,11 +460,69 @@ void Mp3PlayerActivity::chapterEvent(const fui::ActionEvent& event, void* contex
   self->chapterAction(event.value);
 }
 
+void Mp3PlayerActivity::closeTimerPanel() {
+  {
+    RenderLock lock;
+    closeRouting();
+    mappedInput.discardBufferedTouch();
+    timerPanel = false;
+    nativeCoverShown = false;
+  }
+  ignoreConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm);
+  requestUpdate();
+}
+
+void Mp3PlayerActivity::timerAction(int16_t value) {
+  if (bluetoothPanel || chapterPanel) return;
+  if (value == Mp3SleepTimer::Open && !timerPanel) {
+    {
+      RenderLock lock;
+      closeRouting();
+      mappedInput.discardBufferedTouch();
+      timerPanel = true;
+      nativeCoverShown = false;
+    }
+    requestUpdate();
+    return;
+  }
+  if (!timerPanel) return;
+  {
+    RenderLock lock;
+    if (!sleepTimer.set(value, millis())) return;
+    previousTimerMinutes = sleepTimer.remainingMinutes(millis());
+  }
+  closeTimerPanel();
+}
+
+bool Mp3PlayerActivity::audioSleepPending() const {
+  return sleepTimer.defersIdleSleep(player.active() && !player.isPaused());
+}
+
+bool Mp3PlayerActivity::audioSleepDue() {
+  if (timerExpired) return true;
+  if (!sleepTimer.expires(millis(), player.state() == MetalioMp3Player::State::Finished)) return false;
+  timerExpired = true;
+  player.setPaused(true);
+  outputPaused = true;
+  return true;
+}
+
+void Mp3PlayerActivity::updateTimerDisplay() {
+  const uint32_t minutes = sleepTimer.remainingMinutes(millis());
+  if (minutes != previousTimerMinutes) {
+    previousTimerMinutes = minutes;
+    requestUpdate();
+  }
+}
+
 void Mp3PlayerActivity::loop() {
   using Button = MappedInputManager::Button;
+  if (audioSleepDue()) return;
+  updateTimerDisplay();
   if (mappedInput.wasReleased(Button::Back)) {
     if (bluetoothPanel) useSpeaker();
     else if (chapterPanel) closeChapters();
+    else if (timerPanel) closeTimerPanel();
     else finish();
     return;
   }
@@ -465,21 +542,24 @@ void Mp3PlayerActivity::loop() {
   if (chapterPanel) {
     if (mappedInput.wasReleased(Button::NavPrevious)) chapterAction(CHAPTER_PREV);
     if (mappedInput.wasReleased(Button::NavNext)) chapterAction(CHAPTER_NEXT);
-  } else if (ignoreConfirmRelease) {
-    if (!mappedInput.isPressed(Button::Confirm)) ignoreConfirmRelease = false;
-  } else if (mappedInput.wasReleased(Button::Confirm)) {
-    primary();
+  } else if (!timerPanel) {
+    if (ignoreConfirmRelease) {
+      if (!mappedInput.isPressed(Button::Confirm)) ignoreConfirmRelease = false;
+    } else if (mappedInput.wasReleased(Button::Confirm)) {
+      primary();
+    }
   }
   const int volumeStep = mappedInput.audioVolumeStep();
-  if (!chapterPanel && volumeStep != 0) changeVolume(5 * volumeStep);
+  if (!chapterPanel && !timerPanel && volumeStep != 0) changeVolume(5 * volumeStep);
   const auto current = player.state();
   if (current == MetalioMp3Player::State::Finished && !handledFinish) {
+    if (audioSleepDue()) return;
     advance();
     requestUpdate();
     return;
   }
   checkpoint();
-  if (previousState != current || (!chapterPanel && current == MetalioMp3Player::State::Playing && !player.isPaused() &&
+  if (previousState != current || (!chapterPanel && !timerPanel && current == MetalioMp3Player::State::Playing && !player.isPaused() &&
                                   millis() - previousUpdate >= UPDATE_MS)) {
     previousState = current;
     previousUpdate = millis();
@@ -618,6 +698,48 @@ void Mp3PlayerActivity::buildChapterScreen(UiScreen& screen) {
   screen.list(list, screen.body().height);
 }
 
+void Mp3PlayerActivity::buildTimerScreen(UiScreen& screen) {
+  coverRect = {};
+  catalogScreenHeader(screen, renderer, tr(STR_MP3_SLEEP_TIMER));
+  const auto& theme = screen.theme();
+  const int16_t gap = theme.spaceSm;
+  screen.insetContent(fui::Insets{gap, gap, gap, gap});
+  auto style = theme.bodyText;
+  style.align = fui::TextAlign::Center;
+  style.maxLines = 1;
+  char remaining[32];
+  const int16_t selected = sleepTimer.selection();
+  const char* status = tr(STR_MP3_SLEEP_OFF);
+  if (selected == Mp3SleepTimer::ChapterEnd) status = tr(STR_MP3_SLEEP_CHAPTER);
+  else if (selected > 0) {
+    snprintf(remaining, sizeof(remaining), tr(STR_SLEEP_TIMER_VALUE_FORMAT),
+             static_cast<unsigned>(sleepTimer.remainingMinutes(millis())));
+    status = remaining;
+  }
+  screen.target().text(screen.takeTop(screen.target().lineHeight(style.font), gap), status, style);
+  constexpr int count = sizeof(Mp3SleepTimer::Options) / sizeof(Mp3SleepTimer::Options[0]);
+  const int columns = Mp3PlayerLayout::timerColumns(screen.frame().screen());
+  const int16_t height = Mp3PlayerLayout::timerRowHeight(screen.body().height, theme.rowHeight, gap, count, columns);
+  for (int i = 0; i < count; i += columns) {
+    const auto row = screen.takeTop(height, gap);
+    for (int j = 0; j < columns && i + j < count; ++j) {
+      const auto option = Mp3SleepTimer::Options[i + j];
+      char label[32];
+      fui::ButtonProps button;
+      button.action = TIMER;
+      button.value = option;
+      button.state = option == selected ? fui::StateSelected : fui::StateNormal;
+      if (option == Mp3SleepTimer::Off) button.label = tr(STR_MP3_SLEEP_OFF);
+      else if (option == Mp3SleepTimer::ChapterEnd) button.label = tr(STR_MP3_SLEEP_CHAPTER_END);
+      else {
+        snprintf(label, sizeof(label), tr(STR_SLEEP_TIMER_VALUE_FORMAT), static_cast<unsigned>(option));
+        button.label = label;
+      }
+      screen.button(button, Mp3PlayerLayout::timerCell(row, gap, columns, count, i + j));
+    }
+  }
+}
+
 void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
   if (bluetoothPanel) {
     buildBluetoothScreen(screen);
@@ -627,16 +749,23 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
     buildChapterScreen(screen);
     return;
   }
+  if (timerPanel) {
+    buildTimerScreen(screen);
+    return;
+  }
   const auto& bluetoothIcon = bluetoothOutput ? mp3Icons::Bluetooth : mp3Icons::BluetoothOff;
+  const auto& timerIcon = sleepTimer.active() ? mp3Icons::SleepTimerOn : mp3Icons::SleepTimerOff;
 #if CROSSPOINT_GRAY_UI
   {
     const GfxRenderer::ScopedGray4Mask grayIcon(renderer, bluetoothIcon.data,
                                                bluetoothOutput ? mp3Icons::BluetoothGray4 : mp3Icons::BluetoothOffGray4,
                                                mp3Icons::BluetoothSize, mp3Icons::BluetoothGraySize);
-    catalogScreenHeader(screen, renderer, tr(STR_MP3_PLAYER), bluetoothIcon, BLUETOOTH);
+    catalogScreenHeader(screen, renderer, tr(STR_MP3_PLAYER), bluetoothIcon, BLUETOOTH, timerIcon, TIMER,
+                        Mp3SleepTimer::Open);
   }
 #else
-  catalogScreenHeader(screen, renderer, tr(STR_MP3_PLAYER), bluetoothIcon, BLUETOOTH);
+  catalogScreenHeader(screen, renderer, tr(STR_MP3_PLAYER), bluetoothIcon, BLUETOOTH, timerIcon, TIMER,
+                        Mp3SleepTimer::Open);
 #endif
   const auto& theme = screen.theme();
   const auto state = player.state();
@@ -765,6 +894,23 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
     timeStyle.align = fui::TextAlign::Right;
     screen.target().text(fui::Rect{static_cast<int16_t>(left + half), timeBand.y,
                                   static_cast<int16_t>(progressBand.width - half), timeLine}, duration, timeStyle);
+    if (sleepTimer.active()) {
+      char remaining[24];
+      const char* timerLabel = tr(STR_MP3_SLEEP_CHAPTER);
+      if (sleepTimer.selection() > 0) {
+        snprintf(remaining, sizeof(remaining), tr(STR_SLEEP_TIMER_VALUE_FORMAT),
+                 static_cast<unsigned>(sleepTimer.remainingMinutes(millis())));
+        timerLabel = remaining;
+      }
+      const int side = std::max(screen.target().measureText(timeStyle.font, elapsed, timeStyle).width,
+                                screen.target().measureText(timeStyle.font, duration, timeStyle).width) + gap;
+      const int center = progressBand.width - 2 * side;
+      if (center >= screen.target().measureText(timeStyle.font, timerLabel, timeStyle).width) {
+        timeStyle.align = fui::TextAlign::Center;
+        screen.target().text(fui::Rect{static_cast<int16_t>(left + side), timeBand.y,
+                                      static_cast<int16_t>(center), timeLine}, timerLabel, timeStyle);
+      }
+    }
   }
   fui::ProgressBarProps progress;
   progress.value = static_cast<int32_t>(sec);
@@ -785,11 +931,11 @@ void Mp3PlayerActivity::buildScreen(UiScreen& screen) {
     button.iconSize = iconSize;
     screen.button(button, mediaSlot(slot));
   };
-  mediaButton(0, mp3Icons::Previous, TRACK, -1, canChangeTrack);
-  mediaButton(1, mp3Icons::Rewind, SEEK, -30, playing);
+  mediaButton(0, mp3Icons::Previous, NAVIGATE, -1, canChangeTrack);
+  mediaButton(1, mp3Icons::Rewind, NAVIGATE, -30, playing);
   mediaButton(2, playing && !player.isPaused() ? mp3Icons::Pause : mp3Icons::Play, PLAY_PAUSE, 0, canChangeTrack);
-  mediaButton(3, mp3Icons::Forward, SEEK, 30, playing);
-  mediaButton(4, mp3Icons::Next, TRACK, 1, canChangeTrack);
+  mediaButton(3, mp3Icons::Forward, NAVIGATE, 30, playing);
+  mediaButton(4, mp3Icons::Next, NAVIGATE, 1, canChangeTrack);
 
   if (bluetoothOutput) {
     screen.target().text(band, tr(STR_MP3_BT), style);
@@ -836,6 +982,7 @@ void Mp3PlayerActivity::render(RenderLock&&) {
       (state == MetalioMp3Player::State::Playing && !player.isPaused() ? tr(STR_MP3_PAUSE) : tr(STR_MP3_PLAY));
   const auto labels = bluetoothPanel ? mappedInput.mapLabels(tr(STR_MP3_BT_SPEAKER), "", "<", ">") :
                       chapterPanel ? mappedInput.mapLabels(tr(STR_BACK), "", "<", ">") :
+                      timerPanel ? mappedInput.mapLabels(tr(STR_BACK), "", "", "") :
                                          mappedInput.mapLabels(tr(STR_BACK), primaryLabel, bluetoothOutput ? "" : "-",
                                                                bluetoothOutput ? "" : "+");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);

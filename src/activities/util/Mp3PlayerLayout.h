@@ -16,6 +16,17 @@ Controls reserve(freeink::ui::Screen<MaxInteractions>& screen, int16_t line, int
   return {screen.takeBottom(rowHeight, controlGap), screen.takeBottom(rowHeight, controlGap + progressGap),
           screen.takeBottom(12, gap), screen.takeBottom(timeLine, gap), screen.takeBottom(line, gap)};
 }
+inline int timerColumns(freeink::ui::Rect screen) { return screen.width > screen.height ? 2 : 1; }
+inline int16_t timerRowHeight(int16_t available, int16_t preferred, int16_t gap, int count, int columns) {
+  const int rows = (count + columns - 1) / columns;
+  return rows ? std::max(0, std::min<int>(preferred, (available - (rows - 1) * gap) / rows)) : 0;
+}
+inline freeink::ui::Rect timerCell(freeink::ui::Rect row, int gap, int columns, int count, int index) {
+  const int cell = (row.width - (columns - 1) * gap) / columns;
+  const int column = index % columns;
+  return {static_cast<int16_t>(row.x + column * (cell + gap)), row.y,
+          static_cast<int16_t>(index == count - 1 && column == 0 ? row.width : cell), row.height};
+}
 inline int16_t chapterNavigationHeight(int16_t rowHeight) { return rowHeight + 2; }
 inline int16_t chapterRowHeight(int16_t available, int16_t rowHeight, size_t pageSize) {
   return pageSize ? std::min<int>(rowHeight, available / int(pageSize)) : 0;

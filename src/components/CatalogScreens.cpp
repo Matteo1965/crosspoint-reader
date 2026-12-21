@@ -15,7 +15,13 @@
 namespace fui = freeink::ui;
 
 void catalogScreenHeader(UiAppHost::UiScreen& screen, const GfxRenderer& renderer, const char* title,
-                         const fui::BitmapRef& trailingIcon, const fui::ActionId trailingAction) {
+                         const fui::BitmapRef& trailingIcon,
+#if HU_METALIO_MP3
+                         const fui::ActionId trailingAction, const fui::BitmapRef& adjacentIcon,
+                         const fui::ActionId adjacentAction, const int16_t adjacentValue) {
+#else
+                         const fui::ActionId trailingAction) {
+#endif
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto& theme = screen.theme();
   fui::HeaderProps header;
@@ -48,6 +54,11 @@ void catalogScreenHeader(UiAppHost::UiScreen& screen, const GfxRenderer& rendere
     header.trailingIcon = trailingIcon;
     header.trailingAction = trailingAction;
   }
+#if HU_METALIO_MP3
+  header.trailingAdjacentIcon = adjacentIcon;
+  header.trailingAdjacentAction = adjacentAction;
+  header.trailingAdjacentValue = adjacentValue;
+#endif
   header.titleText = theme.titleText;
   header.titleText.align = theme.headerTitleAlign;
   header.styles = theme.popup;

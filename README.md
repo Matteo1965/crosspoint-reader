@@ -137,7 +137,7 @@ See [Development quick start](#development-quick-start) below.
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-081` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-082` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open Audio from Home
 or select a track in the file browser. Playback initially uses the built-in speaker. The player displays elapsed
@@ -209,6 +209,19 @@ not a constant-bitrate byte estimate. Encoder delay and padding are included.
 Position is saved to SD every minute and on pause, exit and sleep; volume is
 remembered. On normal EOF the next MP3 in the same folder (natural filename
 order) starts from its beginning; the finished track's saved position resets.
+Tap the **clock icon** in the player header to set an audiobook sleep timer:
+off, 15, 30, 45, 60 or 90 minutes, or the end of the current chapter.
+The countdown uses elapsed time, including manual pauses, and takes precedence
+over normal inactivity sleep. A chapter-end timer follows the selected chapter
+until natural EOF; normal inactivity sleep may still occur when paused in this
+mode. Manual power-button sleep remains available. The timer belongs to the audio
+session and is not restored after leaving the player or waking.
+On expiry the player pauses, saves its position to the SD card and disconnects
+Bluetooth through the regular deep-sleep path. At a chapter boundary, the next
+chapter (if present) is saved at its beginning, without starting playback.
+At the final chapter, the completed track follows the normal EOF reset to its
+beginning. Position checkpoints use whole seconds and depend on SD writes.
+Wake restores the audiobook paused, with the remembered output preference.
 Tap the **Bluetooth icon** in the header to pause playback and search
 for nearby Classic Bluetooth audio devices. Put the headphones or speaker
 in pairing mode and select a device on the list (up to 12, three per page).

@@ -93,6 +93,8 @@ class ActivityManager {
   void goToLibrary();
 #if HU_METALIO_MP3
   bool goToAudio(bool resumeOnly = false);
+  bool audioSleepDue();
+  bool audioSleepPending() const;
 #endif
   void goToBrowser();
   void goToPlugins();
