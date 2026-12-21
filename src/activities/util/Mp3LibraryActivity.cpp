@@ -257,7 +257,7 @@ void Mp3LibraryActivity::buildScreen(UiScreen& screen) {
     auto message = theme.smallText;
     message.align = fui::TextAlign::Center;
     auto band = screen.takeTop(screen.target().lineHeight(message.font), gap);
-    screen.target().text(band, tr(notice == Notice::MemoryError ? STR_MEMORY_ERROR : STR_MP3_NO_RESUME), message);
+    screen.target().text(band, notice == Notice::MemoryError ? tr(STR_MEMORY_ERROR) : tr(STR_MP3_NO_RESUME), message);
   }
 
   if (!page.count) {
