@@ -232,11 +232,12 @@ BookPage bookPage(const std::string& anchor, PageDirection direction) {
     return backwards ? orderedBefore(b, a) : orderedBefore(a, b);
   };
   bool overflow = false;
-  bool opposite = false;
+  size_t opposite = 0;
   const auto addFolder = [&](const std::string& folder) {
     if (!hasDirectMp3(folder)) return;
+    ++page.total;
     if (!comesFirst(anchor, folder) && !(direction == PageDirection::FromAnchor && folder == anchor)) {
-      opposite = true;
+      ++opposite;
       return;
     }
     size_t i = 0;
@@ -262,8 +263,9 @@ BookPage bookPage(const std::string& anchor, PageDirection direction) {
   for (size_t i = 0; i < page.count; ++i) {
     page.books[i].firstTrack = nextTrack(page.books[i].folder + "/");
   }
-  page.hasPrevious = backwards ? overflow : opposite;
-  page.hasNext = backwards ? opposite : overflow;
+  page.firstIndex = backwards ? page.total - opposite - page.count : opposite;
+  page.hasPrevious = backwards ? overflow : opposite != 0;
+  page.hasNext = backwards ? opposite != 0 : overflow;
   return page;
 }
 }  // namespace Mp3PlaybackStore

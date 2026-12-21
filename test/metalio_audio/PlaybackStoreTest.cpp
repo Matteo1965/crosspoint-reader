@@ -86,14 +86,17 @@ int main(int argc, char** argv) {
   std::ofstream(fake::physical("/audiobooks/.Hidden/1.mp3")) << "hidden";
   auto books = bookPage("", PageDirection::FromAnchor);
   assert(books.count == 6 && !books.hasPrevious && books.hasNext);
+  assert(books.total == 10 && books.firstIndex == 0);
   assert(books.books[0].folder == "/audiobooks" && books.books[0].firstTrack == other);
   assert(books.books[1].folder == "/audiobooks/Book" && books.books[1].firstTrack == a);
   assert(books.books[2].firstTrack == "/audiobooks/Book1/2.MP3");
   const auto second = bookPage(books.books[5].folder, PageDirection::After);
   assert(second.count == 4 && second.hasPrevious && !second.hasNext);
+  assert(second.total == 10 && second.firstIndex == 6);
   assert(second.books[0].folder == "/audiobooks/Book5" && second.books[3].folder == "/audiobooks/Book8");
   const auto back = bookPage(second.books[0].folder, PageDirection::Before);
   assert(back.count == 6 && !back.hasPrevious && back.hasNext);
+  assert(back.total == 10 && back.firstIndex == 0);
   for (size_t i = 0; i < back.count; ++i) assert(back.books[i].folder == books.books[i].folder);
   assert(loadLastTrack().path.empty());
   assert(saveLastTrack(b, true, true));

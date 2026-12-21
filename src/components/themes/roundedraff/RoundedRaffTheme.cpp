@@ -107,6 +107,10 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
     if (!coverRendered) {
       std::string coverPath = book.coverBmpPath;
       bool hasCover = true;
+#if HU_METALIO_MP3
+      int drawnHeight = RoundedRaffMetrics::values.homeCoverHeight;
+      int drawnWidth = coverWidth;
+#endif
       if (coverPath.empty()) {
         hasCover = false;
       } else {
@@ -118,6 +122,25 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
         if (Storage.openFileForRead("HOME", coverBmpPath, file)) {
           Bitmap bitmap(file);
           if (bitmap.parseHeaders() == BmpReaderError::Ok) {
+#if HU_METALIO_MP3
+            // A thumbnail can exceed the slot height (e.g. minimum-width generation).
+            // Fit the whole image instead of cropping the top/bottom of the cover.
+            // Keep the original width for the requested progress/menu alignment.
+            coverWidth = std::clamp(renderer.bitmapWidth(bitmap), 1, tileWidth);
+            drawnWidth = coverWidth;
+            const auto fitted = RoundedRaffHomeAlignment::fitCover(
+                renderer.bitmapWidth(bitmap), renderer.bitmapHeight(bitmap), tileWidth,
+                RoundedRaffMetrics::values.homeCoverHeight);
+            if (fitted.width > 0 && fitted.height > 0 && renderer.drawBitmap(
+                    bitmap, tileX + (tileWidth - fitted.width) / 2, imgY, fitted.width, fitted.height)) {
+              drawnWidth = fitted.width;
+              drawnHeight = fitted.height;
+              renderer.maskRoundedRectOutsideCorners(tileX + (tileWidth - drawnWidth) / 2, imgY, drawnWidth,
+                                                     drawnHeight, kCoverRadius, Color::White);
+            } else {
+              hasCover = false;
+            }
+#else
             coverWidth = std::clamp(renderer.bitmapWidth(bitmap), 1, tileWidth);
             // Narrow covers come out taller than the slot; fill 1:1 and crop
             // vertically instead of rescaling the dither.
@@ -127,6 +150,7 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
             renderer.maskRoundedRectOutsideCorners(tileX + (tileWidth - coverWidth) / 2, imgY, coverWidth,
                                                    RoundedRaffMetrics::values.homeCoverHeight, kCoverRadius,
                                                    Color::White);
+#endif
           } else {
             hasCover = false;
           }
@@ -137,8 +161,13 @@ void RoundedRaffTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
       }
 
       // Draw either way
+#if HU_METALIO_MP3
+      renderer.drawRoundedRect(tileX + (tileWidth - drawnWidth) / 2, imgY, drawnWidth, drawnHeight,
+                               1, kCoverRadius, true);
+#else
       renderer.drawRoundedRect(tileX + (tileWidth - coverWidth) / 2, imgY, coverWidth,
                                RoundedRaffMetrics::values.homeCoverHeight, 1, kCoverRadius, true);
+#endif
 
       if (!hasCover) {
         // Render empty cover

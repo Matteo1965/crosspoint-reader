@@ -137,7 +137,7 @@ See [Development quick start](#development-quick-start) below.
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-078` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-079` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open Audio from Home
 or select a track in the file browser. Playback initially uses the built-in speaker. The player displays elapsed
@@ -174,14 +174,14 @@ buttons show the speaker volume between them. Bluetooth playback uses a fixed
 local volume controls; the stored speaker volume is preserved. RoundedRaff Home uses
 spaced rows of two labels and adds
 Audio and Plug-ins, with a five-percent smaller book cover and a progress bar
-24 panel pixels wider than the cover, aligned with the six menu labels. The
+about 104 panel pixels wider than the original cover span where screen space permits, aligned with the six menu labels. The cover fits within its slot without cropping. The
 File Transfer label is shown as Connect on the home screen. Plug-ins opens
 the network settings if global plugin access is disabled. Audio opens a cover-based library of up to six audiobooks per page (two columns
 in portrait, three in landscape). Each direct subfolder of `/audiobooks` containing
 MP3 files is a book; loose MP3 files in that root form one collection. The album
 and artist come from the first track's metadata; a missing album falls back
 to the folder name (Audio for loose tracks). Only the current page's bounded 240 x 240 thumbnails are cached on SD;
-missing artwork uses a placeholder. Resume opens the last track paused;
+missing artwork uses a placeholder. Page arrows and a page number above a separate two-column footer keep Resume and Browse Files distinct from the cover cards. Resume opens the last track paused;
 selecting a book restores its own last track and saved position, or opens its
 first track paused. Browse Files retains access to nested folders and individual
 files. The per-folder SD record supplements the existing global resume record. Wake and normal restart resume an active audiobook paused at its SD

@@ -4,6 +4,11 @@
 
 namespace Mp3LibraryLayout {
 inline constexpr int PAGE_SIZE = 6;
+inline freeink::ui::Rect column(freeink::ui::Rect band, int index, int columns) {
+  const int left = band.x + band.width * index / columns;
+  const int right = band.x + band.width * (index + 1) / columns;
+  return {static_cast<int16_t>(left), band.y, static_cast<int16_t>(right - left), band.height};
+}
 inline freeink::ui::Rect cell(freeink::ui::Rect body, int index, int gap) {
   const int columns = body.width > body.height ? 3 : 2;
   const int rows = PAGE_SIZE / columns;

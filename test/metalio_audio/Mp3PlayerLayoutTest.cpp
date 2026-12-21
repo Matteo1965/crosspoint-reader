@@ -105,20 +105,30 @@ void checkLibraryPage(int width, int height, int columns) {
   fui::Screen<24> screen(frame, theme);
   screen.setContentMarginFromScreen({107, 0, 0, 0});
   const auto gap = theme.spaceSm;
-  screen.insetContent({gap, gap, gap, gap});
+  screen.insetContent({0, gap, gap, gap});
   const int control = std::max<int>(theme.minTouchSize, target.height + 8);
-  const auto top = screen.takeTop(control, gap);
-  const auto bottom = screen.takeBottom(control, gap);
+  const auto footer = screen.takeBottom(control, gap);
+  const auto navigation = screen.takeBottom(control, 0);
+  const auto resume = Mp3LibraryLayout::column(footer, 0, 2);
+  const auto browse = Mp3LibraryLayout::column(footer, 1, 2);
+  const auto prev = Mp3LibraryLayout::column(navigation, 0, 3);
+  const auto counter = Mp3LibraryLayout::column(navigation, 1, 3);
+  const auto next = Mp3LibraryLayout::column(navigation, 2, 3);
+  assert(resume.right() == browse.x && browse.right() == footer.right());
+  assert(prev.right() == counter.x && counter.right() == next.x && next.right() == navigation.right());
+  assert(navigation.bottom() < footer.y);
+  assert(frame.hit(resume, 1, -3) && frame.hit(browse, 1, -4));
+  assert(frame.hit(prev, 1, -1) && frame.hit(next, 1, -2));
   const auto body = screen.body();
   for (int i = 0; i < 6; ++i) {
     const auto rect = Mp3LibraryLayout::cell(body, i, gap);
-    assert(rect.width >= 44 && rect.height - 2 * target.height - 2 * gap > 0);
-    assert(rect.y >= top.bottom() && rect.bottom() <= bottom.y && rect.right() <= body.right());
+    assert(rect.width >= 44 && rect.height - 2 * target.height - gap > 0);
+    assert(rect.y >= body.y && rect.bottom() <= navigation.y && rect.right() <= body.right());
     if (i % columns) assert(Mp3LibraryLayout::cell(body, i-1, gap).right() <= rect.x);
     if (i >= columns) assert(Mp3LibraryLayout::cell(body, i-columns, gap).bottom() <= rect.y);
     assert(frame.hit(rect, 1, i));
   }
-  assert(interactions.count() == 6 && !interactions.overflowed());
+  assert(interactions.count() == 10 && !interactions.overflowed());
   std::printf("Audio library %dx%d: 6 visible non-overlapping cards\n", width, height);
 }
 
@@ -210,7 +220,18 @@ int main() {
   const auto nonSquareFrame = Mp3PlayerLayout::bitmapFrame(60, 200, 300, 400, 400, 700, true);
   assert(nonSquareFrame.width == 231 && nonSquareFrame.height == 402);
   using namespace RoundedRaffHomeAlignment;
-  assert(expansionForScale(1.5f) == 8);
+  assert(expansionForScale(1.5f) == 35);
+  constexpr auto old078 = expandedCover(456, 310, 20, 8);
+  constexpr auto new079 = expandedCover(456, 310, 20, 35);
+  static_assert(new079.left == old078.left - 27 && new079.right == old078.right + 27);
+  static_assert(expandedCover(456, 416, 20, 35).left == 0);
+  static_assert(expandedCover(456, 416, 20, 35).right == 456);
+  constexpr auto tall = fitCover(315, 480, 416, 466);
+  static_assert(tall.width == 305 && tall.height == 466);
+  constexpr auto wide = fitCover(600, 400, 416, 466);
+  static_assert(wide.width == 416 && wide.height == 277);
+  static_assert(fitCover(310, 466, 416, 466).width == 310);
+  static_assert(fitCover(310, 466, 416, 466).height == 466);
   constexpr auto oldSpan = expandedCover(456, 310, 20, 0);
   constexpr auto newSpan = expandedCover(456, 310, 20, 8);
   static_assert(newSpan.left == oldSpan.left - 8 && newSpan.right == oldSpan.right + 8);

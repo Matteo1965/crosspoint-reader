@@ -36,6 +36,8 @@ struct BookEntry {
 struct BookPage {
   std::array<BookEntry, BOOK_PAGE_SIZE> books;
   size_t count = 0;
+  size_t total = 0;
+  size_t firstIndex = 0;
   bool hasPrevious = false;
   bool hasNext = false;
 };

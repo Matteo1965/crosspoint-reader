@@ -7,6 +7,7 @@
 #include <Memory.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <utility>
 
 #include "Mp3LibraryLayout.h"
@@ -163,7 +164,7 @@ void Mp3LibraryActivity::drawBook(UiScreen& screen, fui::Rect rect, size_t index
   auto artist = title;
   artist.bold = false;
   const int16_t line = screen.target().lineHeight(title.font);
-  const int16_t coverHeight = std::max<int>(0, rect.height - 2 * line - 2 * gap);
+  const int16_t coverHeight = std::max<int>(0, rect.height - 2 * line - gap);
   const fui::Rect cover{rect.x, rect.y, rect.width, coverHeight};
   bool drawn = false;
   if (ready && art.hasCover() && coverHeight > 0) {
@@ -198,39 +199,52 @@ void Mp3LibraryActivity::drawBook(UiScreen& screen, fui::Rect rect, size_t index
 }
 
 void Mp3LibraryActivity::buildScreen(UiScreen& screen) {
-  catalogScreenHeader(screen, renderer, tr(STR_MP3_LIBRARY));
+  catalogScreenHeader(screen, renderer, tr(STR_MP3_PLAYER));
   const auto& theme = screen.theme();
   const int16_t gap = theme.spaceSm;
-  screen.insetContent(fui::Insets{gap, gap, gap, gap});
+  screen.insetContent(fui::Insets{0, gap, gap, gap});
   const int16_t controlHeight = std::max<int>(theme.minTouchSize, screen.target().lineHeight(theme.bodyText.font) + 8);
-  const auto controls = screen.takeTop(controlHeight, gap);
-  const int16_t half = (controls.width - gap) / 2;
-  fui::ButtonProps button;
-  button.action = SELECT;
-  button.label = tr(STR_MP3_RESUME);
-  button.value = RESUME;
-  button.enabled = !last.path.empty();
-  screen.button(button, fui::Rect{controls.x, controls.y, half, controls.height});
-  button.label = tr(STR_BROWSE_FILES);
-  button.value = BROWSE;
-  button.enabled = true;
-  screen.button(button, fui::Rect{static_cast<int16_t>(controls.x + half + gap), controls.y, half, controls.height});
+
+  // The text-only footer belongs to the whole library, never the card above it.
+  const auto controls = screen.takeBottom(controlHeight, gap);
+  auto labelStyle = theme.bodyText;
+  labelStyle.bold = true;
+  labelStyle.maxLines = 1;
+  labelStyle.align = fui::TextAlign::Center;
+  const auto resume = Mp3LibraryLayout::column(controls, 0, 2);
+  const auto browse = Mp3LibraryLayout::column(controls, 1, 2);
+  auto resumeStyle = labelStyle;
+  if (last.path.empty()) resumeStyle.color = fui::Color::DarkGray;
+  screen.target().text(resume, tr(STR_MP3_RESUME), resumeStyle);
+  screen.target().text(browse, tr(STR_BROWSE_FILES), labelStyle);
+  if (!last.path.empty()) screen.frame().hit(resume, SELECT, RESUME);
+  screen.frame().hit(browse, SELECT, BROWSE);
+  const int16_t ruleY = controls.y - gap / 2;
+  screen.target().line({controls.x, ruleY}, {static_cast<int16_t>(controls.right() - 1), ruleY}, 1,
+                       fui::Paint::solid(fui::Color::Black));
 
   if (!page.count) {
     catalogCenteredBlock(screen, {{tr(STR_NO_FILES_FOUND)}});
     return;
   }
-  const auto navigation = screen.takeBottom(controlHeight, gap);
-  button.label = nullptr;
+  const auto navigation = screen.takeBottom(controlHeight, 0);
+  fui::ButtonProps button;
+  button.action = SELECT;
   button.icon = Mp3PlayerIcons::PagePrevious;
   button.iconSize = std::min<int>(36, controlHeight - 4);
   button.value = PREVIOUS;
   button.enabled = page.hasPrevious;
-  screen.button(button, fui::Rect{navigation.x, navigation.y, half, navigation.height});
+  screen.button(button, Mp3LibraryLayout::column(navigation, 0, 3));
   button.icon = Mp3PlayerIcons::PageNext;
   button.value = NEXT;
   button.enabled = page.hasNext;
-  screen.button(button, fui::Rect{static_cast<int16_t>(navigation.x + half + gap), navigation.y, half, navigation.height});
+  screen.button(button, Mp3LibraryLayout::column(navigation, 2, 3));
+  char pageNumber[32];
+  snprintf(pageNumber, sizeof(pageNumber), "%zu / %zu", page.firstIndex / Mp3PlaybackStore::BOOK_PAGE_SIZE + 1,
+           (page.total + Mp3PlaybackStore::BOOK_PAGE_SIZE - 1) / Mp3PlaybackStore::BOOK_PAGE_SIZE);
+  auto pageStyle = theme.smallText;
+  pageStyle.align = fui::TextAlign::Center;
+  screen.target().text(Mp3LibraryLayout::column(navigation, 1, 3), pageNumber, pageStyle);
 
   const auto body = screen.body();
   for (size_t i = 0; i < page.count; ++i) {
