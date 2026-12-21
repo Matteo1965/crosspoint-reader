@@ -107,7 +107,7 @@ void checkLibraryPage(int width, int height, int columns) {
   const auto gap = theme.spaceSm;
   screen.insetContent({0, gap, gap, gap});
   const int control = std::max<int>(theme.minTouchSize, target.height + 8);
-  const auto footer = screen.takeBottom(control, gap);
+  const auto footer = Mp3LibraryLayout::reserveFooter(screen, control);
   const auto navigation = screen.takeBottom(control, 0);
   const auto resume = Mp3LibraryLayout::column(footer, Mp3LibraryLayout::RESUME_COLUMN, 2);
   const auto browse = Mp3LibraryLayout::column(footer, Mp3LibraryLayout::BROWSE_COLUMN, 2);
@@ -116,8 +116,8 @@ void checkLibraryPage(int width, int height, int columns) {
   const auto next = Mp3LibraryLayout::column(navigation, 2, 3);
   assert(browse.right() == resume.x && resume.right() == footer.right());
   assert(prev.right() == counter.x && counter.right() == next.x && next.right() == navigation.right());
-  assert(navigation.bottom() < footer.y);
-  assert(frame.hit(resume, 1, -3) && frame.hit(browse, 1, -4));
+  assert(footer.y - navigation.bottom() == Mp3LibraryLayout::FOOTER_NAV_GAP);
+  Mp3LibraryLayout::footerButtons(screen, footer, "Browse", "Resume", true);
   assert(frame.hit(prev, 1, -1) && frame.hit(next, 1, -2));
   const auto body = screen.body();
   for (int i = 0; i < 6; ++i) {
@@ -132,7 +132,77 @@ void checkLibraryPage(int width, int height, int columns) {
   std::printf("Audio library %dx%d: 6 visible non-overlapping cards\n", width, height);
 }
 
+void checkLibraryFooterRouting(int width, int height) {
+  Target target;
+  target.height = 29;
+  fui::DeviceContext device;
+  device.width = width;
+  device.height = height;
+  device.hasTouch = true;
+  device.minTouchSize = 44;
+  device.safeArea = {1, 1, 8, 1};
+  struct State {
+    fui::Rect footer{}, navigation{};
+    bool canResume = true;
+    int resume = 0, browse = 0, nav = 0;
+  } state;
+  fui::FreeInkApp<24, 6> app(target, device);
+  app.on(Mp3LibraryLayout::RESUME_ACTION, [](const fui::ActionEvent&, void* ctx) {
+    ++static_cast<State*>(ctx)->resume;
+  }, &state);
+  app.on(Mp3LibraryLayout::BROWSE_ACTION, [](const fui::ActionEvent&, void* ctx) {
+    ++static_cast<State*>(ctx)->browse;
+  }, &state);
+  app.on(1, [](const fui::ActionEvent&, void* ctx) { ++static_cast<State*>(ctx)->nav; }, &state);
+  app.setScreen([](fui::Screen<24>& screen, void* ctx) {
+    auto& s = *static_cast<State*>(ctx);
+    screen.setContentMarginFromScreen({107, 0, 0, 0});
+    const auto gap = screen.theme().spaceSm;
+    screen.insetContent({0, gap, gap, gap});
+    s.footer = Mp3LibraryLayout::reserveFooter(screen, screen.theme().minTouchSize);
+    Mp3LibraryLayout::footerButtons(screen, s.footer, "Browse", "Resume", s.canResume);
+    s.navigation = screen.takeBottom(screen.theme().minTouchSize);
+    fui::ButtonProps button;
+    button.action = 1;
+    button.icon = Mp3PlayerIcons::PagePrevious;
+    screen.button(button, Mp3LibraryLayout::column(s.navigation, 0, 3));
+    button.icon = Mp3PlayerIcons::PageNext;
+    screen.button(button, Mp3LibraryLayout::column(s.navigation, 2, 3));
+  }, &state);
+  app.render();
+  auto tap = [&](int column, int y) {
+    const auto rect = Mp3LibraryLayout::column(state.footer, column, 2);
+    fui::InputSnapshot released;
+    released.touchReleased = true;
+    released.touchX = rect.x + rect.width / 2;
+    released.touchY = y;
+    return app.route(released);
+  };
+  const int center = state.footer.y + state.footer.height / 2;
+  assert(tap(Mp3LibraryLayout::RESUME_COLUMN, center).action == Mp3LibraryLayout::RESUME_ACTION);
+  assert(state.resume == 1 && state.browse == 0);
+  assert(tap(Mp3LibraryLayout::BROWSE_COLUMN, center).action == Mp3LibraryLayout::BROWSE_ACTION);
+  assert(state.resume == 1 && state.browse == 1);
+  assert(tap(Mp3LibraryLayout::RESUME_COLUMN, state.footer.bottom() + 1).action == Mp3LibraryLayout::RESUME_ACTION);
+  assert(state.resume == 2);
+  assert(tap(Mp3LibraryLayout::RESUME_COLUMN, state.footer.y).action == Mp3LibraryLayout::RESUME_ACTION);
+  assert(tap(Mp3LibraryLayout::RESUME_COLUMN, state.footer.bottom() + Mp3LibraryLayout::FOOTER_LIFT - 1).action ==
+         Mp3LibraryLayout::RESUME_ACTION);
+  assert(state.resume == 4);
+  for (int col = 0; col < 2; ++col) {
+    assert(!tap(col, state.navigation.bottom() + Mp3LibraryLayout::FOOTER_NAV_GAP / 2));
+    assert(tap(col, state.navigation.y + state.navigation.height / 2).action == 1);
+  }
+  assert(state.nav == 2 && state.resume == 4 && state.browse == 1);
+  state.canResume = false;
+  app.render();
+  assert(!tap(Mp3LibraryLayout::RESUME_COLUMN, center) && state.resume == 4);
+  assert(tap(Mp3LibraryLayout::BROWSE_COLUMN, center) && state.browse == 2);
+}
+
 int main() {
+  checkLibraryFooterRouting(456, 811);
+  checkLibraryFooterRouting(811, 456);
   checkLibraryPage(456, 811, 2);
   checkLibraryPage(811, 456, 3);
   checkChapterPage(456, 811, {1, 1, 8, 1}, 10);

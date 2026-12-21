@@ -44,6 +44,8 @@ void Mp3LibraryActivity::onEnter() {
     ignoreConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm);
     resetUi();
     app.on(SELECT, &Mp3LibraryActivity::selectEvent, this);
+    app.on(Mp3LibraryLayout::RESUME_ACTION, &Mp3LibraryActivity::footerEvent, this);
+    app.on(Mp3LibraryLayout::BROWSE_ACTION, &Mp3LibraryActivity::footerEvent, this);
     app.setScreen(&Mp3LibraryActivity::screenEntry, this);
     last = Mp3PlaybackStore::loadLastTrack();
   }
@@ -66,16 +68,44 @@ void Mp3LibraryActivity::loadPage(const std::string& anchor, Mp3PlaybackStore::P
     for (auto& art : artwork) art.clear();
     page = std::move(next);
     loaded = 0;
+    notice = Notice::None;
   }
   requestUpdate();
 }
 
+void Mp3LibraryActivity::showNotice(Notice value) {
+  {
+    RenderLock lock;
+    notice = value;
+  }
+  requestUpdate();
+}
+
+void Mp3LibraryActivity::resumeLast() {
+  auto record = Mp3PlaybackStore::loadLastTrack();
+  if (record.path.empty()) {
+    // Keep an existing Resume target retryable after a failed SD read.
+    showNotice(Notice::NoResume);
+    return;
+  }
+  {
+    RenderLock lock;
+    last = record;
+    notice = Notice::None;
+  }
+  openPlayer(std::move(record));
+}
+
 void Mp3LibraryActivity::openPlayer(Mp3PlaybackStore::LastTrack record) {
-  if (record.path.empty()) return;
+  if (record.path.empty()) {
+    showNotice(Notice::NoResume);
+    return;
+  }
   auto activity = makeUniqueNoThrow<Mp3PlayerActivity>(renderer, mappedInput, std::move(record.path), true,
                                                       record.bluetooth);
   if (!activity) {
     LOG_ERR("MP3", "Cannot allocate player screen");
+    showNotice(Notice::MemoryError);
     return;
   }
   closeRouting();
@@ -83,6 +113,7 @@ void Mp3LibraryActivity::openPlayer(Mp3PlaybackStore::LastTrack record) {
     RenderLock lock;
     closeRouting();
     last = Mp3PlaybackStore::loadLastTrack();
+    notice = Notice::None;
     ignoreConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm);
   });
 }
@@ -94,7 +125,7 @@ void Mp3LibraryActivity::action(int value) {
   } else if (value == NEXT && page.hasNext && page.count) {
     loadPage(page.books[page.count - 1].folder, PageDirection::After);
   } else if (value == RESUME) {
-    openPlayer(last);
+    resumeLast();
   } else if (value == BROWSE) {
     activityManager.goToFileBrowser(Mp3PlaybackStore::LIBRARY_ROOT);
   } else if (value >= 0 && static_cast<size_t>(value) < page.count) {
@@ -142,6 +173,16 @@ void Mp3LibraryActivity::loop() {
 
 void Mp3LibraryActivity::screenEntry(UiScreen& screen, void* context) {
   static_cast<Mp3LibraryActivity*>(context)->buildScreen(screen);
+}
+
+void Mp3LibraryActivity::footerEvent(const fui::ActionEvent& event, void* context) {
+  auto* self = static_cast<Mp3LibraryActivity*>(context);
+  self->app.clearTapFlash();
+  if (event.action == Mp3LibraryLayout::RESUME_ACTION) {
+    self->action(RESUME);
+  } else if (event.action == Mp3LibraryLayout::BROWSE_ACTION) {
+    self->action(BROWSE);
+  }
 }
 
 void Mp3LibraryActivity::selectEvent(const fui::ActionEvent& event, void* context) {
@@ -206,22 +247,18 @@ void Mp3LibraryActivity::buildScreen(UiScreen& screen) {
   const int16_t controlHeight = std::max<int>(theme.minTouchSize, screen.target().lineHeight(theme.bodyText.font) + 8);
 
   // The text-only footer belongs to the whole library, never the card above it.
-  const auto controls = screen.takeBottom(controlHeight, gap);
-  auto labelStyle = theme.bodyText;
-  labelStyle.bold = true;
-  labelStyle.maxLines = 1;
-  labelStyle.align = fui::TextAlign::Center;
-  const auto resume = Mp3LibraryLayout::column(controls, Mp3LibraryLayout::RESUME_COLUMN, 2);
-  const auto browse = Mp3LibraryLayout::column(controls, Mp3LibraryLayout::BROWSE_COLUMN, 2);
-  auto resumeStyle = labelStyle;
-  if (last.path.empty()) resumeStyle.color = fui::Color::DarkGray;
-  screen.target().text(resume, tr(STR_MP3_RESUME), resumeStyle);
-  screen.target().text(browse, tr(STR_BROWSE_FILES), labelStyle);
-  if (!last.path.empty()) screen.frame().hit(resume, SELECT, RESUME);
-  screen.frame().hit(browse, SELECT, BROWSE);
-  const int16_t ruleY = controls.y - gap / 2;
+  const auto controls = Mp3LibraryLayout::reserveFooter(screen, controlHeight);
+  Mp3LibraryLayout::footerButtons(screen, controls, tr(STR_BROWSE_FILES), tr(STR_MP3_RESUME), !last.path.empty());
+  const int16_t ruleY = controls.y - Mp3LibraryLayout::FOOTER_NAV_GAP / 2;
   screen.target().line({controls.x, ruleY}, {static_cast<int16_t>(controls.right() - 1), ruleY}, 1,
                        fui::Paint::solid(fui::Color::Black));
+
+  if (notice != Notice::None) {
+    auto message = theme.smallText;
+    message.align = fui::TextAlign::Center;
+    auto band = screen.takeTop(screen.target().lineHeight(message.font), gap);
+    screen.target().text(band, tr(notice == Notice::MemoryError ? STR_MEMORY_ERROR : STR_MP3_NO_RESUME), message);
+  }
 
   if (!page.count) {
     catalogCenteredBlock(screen, {{tr(STR_NO_FILES_FOUND)}});

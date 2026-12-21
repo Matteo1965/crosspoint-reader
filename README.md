@@ -137,7 +137,7 @@ See [Development quick start](#development-quick-start) below.
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-080` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-081` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open Audio from Home
 or select a track in the file browser. Playback initially uses the built-in speaker. The player displays elapsed
@@ -181,7 +181,7 @@ in portrait, three in landscape). Each direct subfolder of `/audiobooks` contain
 MP3 files is a book; loose MP3 files in that root form one collection. The album
 and artist come from the first track's metadata; a missing album falls back
 to the folder name (Audio for loose tracks). Only the current page's bounded 240 x 240 thumbnails are cached on SD;
-missing artwork uses a placeholder. Page arrows and a page number above a separate two-column footer keep Browse Files (left) and Resume (right) distinct from the cover cards. Resume opens the last track paused;
+missing artwork uses a placeholder. Page arrows and a page number sit above a separate two-column footer with a larger gap. Browse Files (left) and Resume (right) have wider vertical touch areas away from the screen edge. Resume reloads the last-track record and opens it paused; a missing record or allocation failure shows a message;
 selecting a book restores its own last track and saved position, or opens its
 first track paused. Browse Files retains access to nested folders and individual
 files. The per-folder SD record supplements the existing global resume record. Wake and normal restart resume an active audiobook paused at its SD
