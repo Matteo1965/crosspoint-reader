@@ -265,7 +265,7 @@ void EpubReaderClippingListActivity::buildScreen(UiScreen& screen) {
   props.labelText.maxLines = 1;
   props.labelText.bold = true;
   props.subtitleText = theme.smallText;
-  props.subtitleText.maxLines = 2;
+  props.subtitleText.maxLines = 1;
   props.scrollIndicator = false;
   props = screen.resolveListProps(props);
   // A fixed preview height makes page boundaries independent of note length.

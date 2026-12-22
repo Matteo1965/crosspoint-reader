@@ -51,10 +51,19 @@ void checkPages(int width, int height, int total, int lineHeight) {
     props.labelText.maxLines = 1;
     props.labelText.bold = true;
     props.subtitleText = theme.smallText;
-    props.subtitleText.maxLines = 2;
+    props.subtitleText.maxLines = 1;
     props.scrollIndicator = false;
     props = screen.resolveListProps(props);
+    fui::ListItem sample;
+    sample.label = "17. - 15.";
+    sample.subtitle = "A long note with words to wrap across the preview row of the reader.";
+    const int compactHeight = fui::measureListRow(target, nullptr, screen.body().width, props, sample).height;
     rows = clippingListLayout::configureRows(props, target, screen.body());
+    assert(props.subtitleText.maxLines == 1);
+    if (compactHeight <= screen.body().height) {
+      // The fixed page geometry is identical to the original single-preview-line row.
+      assert(props.rowHeight == compactHeight);
+    }
     const auto page = clippingListLayout::pageFor(selected, total, rows);
     assert(page.first == seen);
     fui::ListItem items[clippingListLayout::MAX_ROWS];

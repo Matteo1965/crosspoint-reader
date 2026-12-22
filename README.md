@@ -136,12 +136,12 @@ See [Development quick start](#development-quick-start) below.
 ---
 
 The Metalio Hungarian Edition note list displays the note's list position and chapter title
-on one line, with non-wrapping page controls and a page counter. Note positions are recalculated
+on one line with a compact single-line text preview, non-wrapping page controls and a page counter. Note positions are recalculated
 after deletion; saved note format is unchanged.
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-084` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-085` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open Audio from Home
 or select a track in the file browser. Playback initially uses the built-in speaker. The player displays elapsed
