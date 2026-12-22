@@ -6,6 +6,7 @@
 #include <Memory.h>
 
 #include <algorithm>
+#include <cstdio>
 
 #include "ClippingStore.h"
 #include "DictionaryDefinitionActivity.h"
@@ -28,6 +29,8 @@ EpubReaderClippingListActivity::EpubReaderClippingListActivity(GfxRenderer& rend
 
 void EpubReaderClippingListActivity::onEnter() {
   UiListActivity::onEnter();
+  pageRows.store(1);
+  app.on(ACTION_PAGE, &EpubReaderClippingListActivity::pageAction, this);
   initialListRender = true;
   rebuildRows();
 }
@@ -41,13 +44,13 @@ void EpubReaderClippingListActivity::rebuildRows() {
   windowCount = 0;
 }
 
-void EpubReaderClippingListActivity::refreshRowWindow(const int start) {
+void EpubReaderClippingListActivity::refreshRowWindow(const int start, const int count) {
   const int total = listCount();
-  int clamped = std::max(0, start);
-  if (clamped > total - ROW_WINDOW) clamped = std::max(0, total - ROW_WINDOW);
-  if (clamped == windowStart) return;
+  const int clamped = std::clamp(start, 0, std::max(0, total - 1));
+  const int rows = std::min({ROW_WINDOW, total - clamped, count});
+  if (clamped == windowStart && rows == windowCount) return;
 
-  windowCount = std::min(ROW_WINDOW, total - clamped);
+  windowCount = rows;
   for (int slot = 0; slot < windowCount; ++slot) {
     const size_t clippingIndex = static_cast<size_t>(clamped + slot);
     const Clipping* clipping = CLIPPINGS.clippingAt(clippingIndex);
@@ -59,7 +62,10 @@ void EpubReaderClippingListActivity::refreshRowWindow(const int start) {
     }
 
     fui::ListItem item;
-    item.label = clipping && clipping->chapterTitle[0] != '\0' ? clipping->chapterTitle : tr(STR_CLIPPINGS);
+    const char* chapter = clipping && clipping->chapterTitle[0] != '\0' ? clipping->chapterTitle : tr(STR_CLIPPINGS);
+    snprintf(labels[slot].data(), labels[slot].size(), "%02u. - %s", static_cast<unsigned>(clippingIndex + 1), chapter);
+    item.label = labels[slot].data();
+    item.bold = true;
     item.subtitle = previews[slot].data();
     item.icon = listIconFor(UIIcon::Bookmark, 32);
     item.actionValue = static_cast<int16_t>(clippingIndex);
@@ -133,18 +139,24 @@ void EpubReaderClippingListActivity::showDeleteConfirmation() {
 }
 
 void EpubReaderClippingListActivity::deleteSelected() {
-  if (nav.selected < 0 || nav.selected >= listCount()) return;
-  if (!CLIPPINGS.removeClippingAt(static_cast<size_t>(nav.selected))) {
-    LOG_ERR("CLIP", "Failed to delete clipping %d", static_cast<int>(nav.selected));
-    return;
+  bool empty;
+  {
+    RenderLock lock;
+    if (nav.selected < 0 || nav.selected >= listCount()) return;
+    if (!CLIPPINGS.removeClippingAt(static_cast<size_t>(nav.selected))) {
+      LOG_ERR("CLIP", "Failed to delete clipping %d", static_cast<int>(nav.selected));
+      return;
+    }
+    closeRouting();
+    rebuildRows();
+    empty = listCount() == 0;
+    if (!empty && nav.selected >= listCount()) nav.selected = listCount() - 1;
   }
-  rebuildRows();
-  if (listCount() == 0) {
+  if (empty) {
     finish();
     return;
   }
-  if (nav.selected >= listCount()) nav.selected = listCount() - 1;
-  nav.follow(listCount());
+  requestUpdate();
 }
 
 bool EpubReaderClippingListActivity::handleCustomInput() {
@@ -154,7 +166,56 @@ bool EpubReaderClippingListActivity::handleCustomInput() {
     requestUpdate();
     return true;
   }
+  const auto swipe = mappedInput.wasSwipe();
+  if (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Down) {
+    UiAppHost::routeTouch(mappedInput, true);
+    changePage(swipe == MappedInputManager::SwipeDir::Up ? 1 : -1);
+    return true;
+  }
   return false;
+}
+
+void EpubReaderClippingListActivity::pageAction(const fui::ActionEvent& event, void* user) {
+  auto* self = static_cast<EpubReaderClippingListActivity*>(user);
+  if (!self->confirmPopup.isActive() && (event.value == -1 || event.value == 1)) self->changePage(event.value);
+}
+
+void EpubReaderClippingListActivity::changePage(const int direction) {
+  {
+    RenderLock lock;
+    const int total = listCount();
+    if (total <= 0) return;
+    const int rows = pageRows.load();
+    const int selected = nav.selected.load();
+    const int next = clippingListLayout::pageSelection(selected, total, rows, direction);
+    if (next == selected) return;
+    app.clearTapFlash();
+    closeRouting();
+    nav.selected = next;
+  }
+  requestUpdate();
+}
+
+void EpubReaderClippingListActivity::moveNote(const int direction) {
+  {
+    RenderLock lock;
+    const int total = listCount();
+    if (total <= 0) return;
+    const int selected = nav.selected.load();
+    const int next = std::clamp(selected + direction, 0, total - 1);
+    if (next == selected) return;
+    const int rows = pageRows.load();
+    if (next / rows != selected / rows) closeRouting();
+    nav.selected = next;
+  }
+  requestUpdate();
+}
+
+void EpubReaderClippingListActivity::navigateButtons() {
+  buttonNavigator.onNextPress([this] { moveNote(1); });
+  buttonNavigator.onPreviousPress([this] { moveNote(-1); });
+  buttonNavigator.onNextContinuous([this] { changePage(1); });
+  buttonNavigator.onPreviousContinuous([this] { changePage(-1); });
 }
 
 bool EpubReaderClippingListActivity::handleButtons() {
@@ -193,15 +254,54 @@ void EpubReaderClippingListActivity::buildScreen(UiScreen& screen) {
                      tr(STR_HOLD_SELECT_TO_DELETE));
   }
 
+  const auto& theme = screen.theme();
+  const int16_t controlHeight = std::max<int16_t>(theme.rowHeight, theme.minTouchSize);
+  const fui::Rect footer = screen.takeBottom(controlHeight, theme.spaceLg);
+
   fui::ListProps props;
-  props.count = static_cast<uint16_t>(listCount());
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch | fui::InputLongPress;
-  syncListViewport(screen, props);
-  refreshRowWindow(nav.top);
+  props.labelText = theme.bodyText;
+  props.labelText.maxLines = 1;
+  props.labelText.bold = true;
+  props.subtitleText = theme.smallText;
+  props.subtitleText.maxLines = 2;
+  props.scrollIndicator = false;
+  props = screen.resolveListProps(props);
+  // A fixed preview height makes page boundaries independent of note length.
+  const int rows = clippingListLayout::configureRows(props, screen.target(), screen.body());
+  const int total = listCount();
+  const int selected = std::clamp(nav.selected.load(), 0, total - 1);
+  const auto page = clippingListLayout::pageFor(selected, total, rows);
+  pageRows.store(rows);
+
+  const int16_t third = footer.width / 3;
+  const fui::Rect left{footer.x, footer.y, third, footer.height};
+  const fui::Rect middle{static_cast<int16_t>(footer.x + third), footer.y, third, footer.height};
+  const fui::Rect right{static_cast<int16_t>(middle.right()), footer.y,
+                        static_cast<int16_t>(footer.right() - middle.right()), footer.height};
+  fui::ButtonProps button;
+  button.action = ACTION_PAGE;
+  button.text = theme.titleText;
+  button.text.bold = true;
+  button.label = "<";
+  button.value = -1;
+  button.enabled = page.number > 1;
+  screen.button(button, left);
+  button.label = ">";
+  button.value = 1;
+  button.enabled = page.number < page.total;
+  screen.button(button, right);
+  char pageNumber[24];
+  snprintf(pageNumber, sizeof(pageNumber), "%d / %d", page.number, page.total);
+  auto pageStyle = theme.bodyText;
+  pageStyle.align = fui::TextAlign::Center;
+  screen.target().text(middle, pageNumber, pageStyle);
+
+  refreshRowWindow(page.first, page.count);
   props.items = rowItems.data();
-  props.itemsWindowFirst = static_cast<uint16_t>(windowStart);
-  props.itemsWindowCount = static_cast<uint16_t>(windowCount);
+  props.count = static_cast<uint16_t>(page.count);
+  props.selectedIndex = static_cast<int16_t>(selected - page.first);
   screen.list(props);
 }
 
@@ -214,3 +314,4 @@ void EpubReaderClippingListActivity::render(RenderLock&& lock) {
   initialListRender = false;
   UiListActivity::render(std::move(lock));
 }
+
