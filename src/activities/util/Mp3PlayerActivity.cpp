@@ -704,19 +704,7 @@ void Mp3PlayerActivity::buildTimerScreen(UiScreen& screen) {
   const auto& theme = screen.theme();
   const int16_t gap = theme.spaceSm;
   screen.insetContent(fui::Insets{gap, gap, gap, gap});
-  auto style = theme.bodyText;
-  style.align = fui::TextAlign::Center;
-  style.maxLines = 1;
-  char remaining[32];
   const int16_t selected = sleepTimer.selection();
-  const char* status = tr(STR_MP3_SLEEP_OFF);
-  if (selected == Mp3SleepTimer::ChapterEnd) status = tr(STR_MP3_SLEEP_CHAPTER);
-  else if (selected > 0) {
-    snprintf(remaining, sizeof(remaining), tr(STR_SLEEP_TIMER_VALUE_FORMAT),
-             static_cast<unsigned>(sleepTimer.remainingMinutes(millis())));
-    status = remaining;
-  }
-  screen.target().text(screen.takeTop(screen.target().lineHeight(style.font), gap), status, style);
   constexpr int count = sizeof(Mp3SleepTimer::Options) / sizeof(Mp3SleepTimer::Options[0]);
   const int columns = Mp3PlayerLayout::timerColumns(screen.frame().screen());
   const int16_t height = Mp3PlayerLayout::timerRowHeight(screen.body().height, theme.rowHeight, gap, count, columns);

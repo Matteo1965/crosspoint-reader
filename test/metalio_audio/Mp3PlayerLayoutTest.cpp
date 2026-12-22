@@ -239,7 +239,7 @@ void checkTimerMenu(int width, int height) {
   screen.setContentMarginFromScreen({107, 0, 40, 0});
   const int16_t gap = theme.spaceSm;
   screen.insetContent({gap, gap, gap, gap});
-  screen.takeTop(target.height, gap);
+  const int firstRowY = screen.body().y;
   const int count = sizeof(Mp3SleepTimer::Options) / sizeof(Mp3SleepTimer::Options[0]);
   const int columns = Mp3PlayerLayout::timerColumns(frame.screen());
   const int16_t rowHeight = Mp3PlayerLayout::timerRowHeight(screen.body().height, theme.rowHeight, gap, count, columns);
@@ -256,6 +256,7 @@ void checkTimerMenu(int width, int height) {
     }
   }
   assert(interactions.count() == 7 && !interactions.overflowed());
+  assert(interactions.data()[0].rect.y == firstRowY);
   for (int i = 0; i < count; ++i) {
     auto rect = interactions.data()[i].rect;
     assert(rect.y >= 107 && rect.bottom() <= height - 40);
