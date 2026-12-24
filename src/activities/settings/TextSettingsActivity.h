@@ -34,8 +34,6 @@ class TextSettingsActivity final : public UiTabListActivity {
     LineSpacing,
     WordSpacing,
     OpticalMargin,
-    LetterSpacingOptimization,
-    OptimizationThreshold,
     ParaSpacing,
     HeadingSpacing,
     ParaIndentation,
@@ -57,6 +55,8 @@ class TextSettingsActivity final : public UiTabListActivity {
 #if CROSSPOINT_VECTOR_FONTS
     PublisherFonts,  // option popup, not a checkbox
 #endif
+    LetterSpacingOptimization,
+    OptimizationThreshold,
     Count
   };
 

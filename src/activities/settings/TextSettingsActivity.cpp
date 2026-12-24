@@ -28,8 +28,9 @@ namespace {
 constexpr StrId TAB_NAME_IDS[] = {StrId::STR_FONT, StrId::STR_SIZE, StrId::STR_LAYOUT, StrId::STR_STYLE};
 
 constexpr StrId LAYOUT_ROW_NAME_IDS[] = {
-    StrId::STR_LINE_SPACING,          StrId::STR_WORD_SPACING, StrId::STR_OPTICAL_MARGIN, StrId::STR_LETTER_SPACING_OPTIMIZATION, StrId::STR_EXTRA_SPACING, StrId::STR_EXTRA_SPACING,
-    StrId::STR_HEADING_SPACING, StrId::STR_PARAGRAPH_INDENTATION, StrId::STR_FIXED_DIALOGUE_SPACING, StrId::STR_ALIGNMENT,    StrId::STR_SCREEN_MARGIN};
+    StrId::STR_LINE_SPACING, StrId::STR_WORD_SPACING, StrId::STR_OPTICAL_MARGIN, StrId::STR_EXTRA_SPACING,
+    StrId::STR_HEADING_SPACING, StrId::STR_PARAGRAPH_INDENTATION, StrId::STR_FIXED_DIALOGUE_SPACING,
+    StrId::STR_ALIGNMENT, StrId::STR_SCREEN_MARGIN};
 constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_HYPHENATION_NO_PREVIEW, StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_EMBEDDED_STYLE_NO_PREVIEW, StrId::STR_TEXT_AA_NO_PREVIEW,
@@ -37,9 +38,9 @@ constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_HYP
                                         StrId::STR_READER_INK_WEIGHT,
 #endif
 #if CROSSPOINT_VECTOR_FONTS
-                                        StrId::STR_PUBLISHER_FONTS
+                                        StrId::STR_PUBLISHER_FONTS,
 #endif
-};
+                                        StrId::STR_LETTER_SPACING_OPTIMIZATION, StrId::STR_OPTIMIZATION_THRESHOLD};
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
 constexpr StrId INK_WEIGHT_IDS[] = {StrId::STR_INK_THINNER, StrId::STR_INK_SLIGHTLY_THINNER, StrId::STR_INK_ORIGINAL,
                                     StrId::STR_INK_SLIGHTLY_THICKER, StrId::STR_INK_THICKER};
@@ -117,6 +118,8 @@ void TextSettingsActivity::onEnter() {
 // call only when tab_ or its backing data (fonts_/sizes_) changes, never from
 // buildScreen(), which just refreshes rowValues_/rowItems_[].value in place.
 void TextSettingsActivity::rebuildRowItems() {
+  static_assert(std::size(LAYOUT_ROW_NAME_IDS) == static_cast<size_t>(LayoutRow::Count));
+  static_assert(std::size(STYLE_ROW_NAME_IDS) == static_cast<size_t>(StyleRow::Count));
   const int count = listCount();
   rowValues_.assign(count, std::string());
   rowItems_.clear();
@@ -131,9 +134,7 @@ void TextSettingsActivity::rebuildRowItems() {
         item.label = sizes_[i].name.c_str();
         break;
       case Tab::Layout:
-        item.label = i == static_cast<int>(LayoutRow::OptimizationThreshold)
-                         ? (I18N.getLanguage() == Language::HU ? "Optimalizációs küszöb" : "Optimization threshold")
-                         : I18N.get(LAYOUT_ROW_NAME_IDS[i]);
+        item.label = I18N.get(LAYOUT_ROW_NAME_IDS[i]);
         break;
       case Tab::Style:
         item.label = i == static_cast<int>(StyleRow::HyphenationThreshold)
@@ -268,6 +269,10 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
       rowValues_[i] = values[std::min<uint8_t>(SETTINGS.hyphenationThreshold, 4)];
     } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::SoftHyphen)) {
       rowValues_[i] = I18N.get(SETTINGS.softHyphenEnabled ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF);
+    } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::LetterSpacingOptimization)) {
+      rowValues_[i] = I18N.get(SETTINGS.letterSpacingOptimization ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF);
+    } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::OptimizationThreshold)) {
+      rowValues_[i] = std::to_string(SETTINGS.letterSpacingOptimizationThreshold) + "%";
     }
     rowItems_[i].value = rowValues_[i].empty() ? nullptr : rowValues_[i].c_str();
     if (tab_ == Tab::Style && rowValues_[i].empty()) {
@@ -315,6 +320,7 @@ const char* TextSettingsActivity::confirmLabelText() const {
     case Tab::Layout:
       return tr(STR_SELECT);
     case Tab::Style:
+      if (ringPos() - 1 == static_cast<int>(StyleRow::OptimizationThreshold)) return tr(STR_SELECT);
 #if CROSSPOINT_VECTOR_FONTS
       if (ringPos() - 1 == static_cast<int>(StyleRow::PublisherFonts)) return tr(STR_SELECT);
 #endif
@@ -514,23 +520,6 @@ void TextSettingsActivity::confirmLayoutRow(int row) {
       SETTINGS.saveToFile();
       requestUpdate();
       break;
-    case LayoutRow::LetterSpacingOptimization:
-      SETTINGS.letterSpacingOptimization = !SETTINGS.letterSpacingOptimization;
-      SETTINGS.saveToFile();
-      requestUpdate();
-      break;
-    case LayoutRow::OptimizationThreshold: {
-      const char* values[] = {"100%", "120%", "140%", "160%", "180%", "200%"};
-      const int current = (std::clamp<int>(SETTINGS.letterSpacingOptimizationThreshold, 100, 200) - 100) / 20;
-      optionPopup_.show(I18N.getLanguage() == Language::HU ? "Optimalizációs küszöb" : "Optimization threshold",
-                        values, 6, current, [](int idx) {
-                          if (idx < 0 || idx > 5) return;
-                          SETTINGS.letterSpacingOptimizationThreshold = static_cast<uint8_t>(100 + 20 * idx);
-                          SETTINGS.saveToFile();
-                        });
-      requestUpdate();
-      break;
-    }
     case LayoutRow::ScreenMargin: {
       std::vector<std::string> options;
       options.reserve(8);
@@ -573,10 +562,6 @@ std::string TextSettingsActivity::layoutValueText(int row) const {
       return std::to_string(SETTINGS.wordSpacing) + "%";
     case LayoutRow::OpticalMargin:
       return I18N.get(SETTINGS.opticalMargin ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF);
-    case LayoutRow::LetterSpacingOptimization:
-      return I18N.get(SETTINGS.letterSpacingOptimization ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF);
-    case LayoutRow::OptimizationThreshold:
-      return std::to_string(SETTINGS.letterSpacingOptimizationThreshold) + "%";
     case LayoutRow::ScreenMargin:
       return std::to_string(SETTINGS.screenMargin);
 
@@ -613,6 +598,21 @@ void TextSettingsActivity::confirmStyleRow(int row) {
     case StyleRow::AntiAliasing:
       SETTINGS.textAntiAliasing = !SETTINGS.textAntiAliasing;
       break;
+    case StyleRow::LetterSpacingOptimization:
+      SETTINGS.letterSpacingOptimization = !SETTINGS.letterSpacingOptimization;
+      break;
+    case StyleRow::OptimizationThreshold: {
+      const char* values[] = {"100%", "120%", "140%", "160%", "180%", "200%"};
+      const int current = (std::clamp<int>(SETTINGS.letterSpacingOptimizationThreshold, 100, 200) - 100) / 20;
+      optionPopup_.show(I18N.get(StrId::STR_OPTIMIZATION_THRESHOLD),
+                        values, 6, current, [](int idx) {
+                          if (idx < 0 || idx > 5) return;
+                          SETTINGS.letterSpacingOptimizationThreshold = static_cast<uint8_t>(100 + 20 * idx);
+                          SETTINGS.saveToFile();
+                        });
+      requestUpdate();
+      return;
+    }
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
     case StyleRow::InkWeight:
       optionPopup_.show(StrId::STR_READER_INK_WEIGHT, INK_WEIGHT_IDS,

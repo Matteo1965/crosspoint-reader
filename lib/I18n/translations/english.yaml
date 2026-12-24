@@ -731,6 +731,7 @@ STR_PAGE_TURN_LONG_PRESS: "Page turn long press"
 STR_POWER_DOUBLE_CLICK: "Double click"
 
 STR_LETTER_SPACING_OPTIMIZATION: "Letter Spacing Optimization"
+STR_OPTIMIZATION_THRESHOLD: "Optimization threshold"
 
 STR_FIXED_DIALOGUE_SPACING: "Fixed Dialogue Spacing"
 
@@ -759,7 +760,7 @@ STR_BOOK_SEARCH_NEXT: "More results"
 STR_BOOK_SEARCH_EMPTY: "No matches"
 STR_BOOK_SEARCH_PARTIAL: "Some chapters could not be read"
 
-STR_READER_INK_WEIGHT: "TTF font weight"
+STR_READER_INK_WEIGHT: "Font weight"
 STR_INK_THINNER: "Thinner"
 STR_INK_SLIGHTLY_THINNER: "Slightly thinner"
 STR_INK_ORIGINAL: "Original"

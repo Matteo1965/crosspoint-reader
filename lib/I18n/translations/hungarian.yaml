@@ -723,6 +723,7 @@ STR_TAPS_AND_GESTURES: "Érintések és gesztusok"
 STR_PAGE_TURN_LONG_PRESS: "Lapozás: hosszú gombnyomás"
 STR_POWER_DOUBLE_CLICK: "Dupla gombnyomás"
 STR_LETTER_SPACING_OPTIMIZATION: "Betűköz-optimalizálás"
+STR_OPTIMIZATION_THRESHOLD: "Optimalizációs küszöb"
 
 STR_FIXED_DIALOGUE_SPACING: "Fix párbeszédköz"
 
@@ -751,7 +752,7 @@ STR_BOOK_SEARCH_NEXT: "További találatok"
 STR_BOOK_SEARCH_EMPTY: "Nincs találat"
 STR_BOOK_SEARCH_PARTIAL: "Néhány fejezet nem olvasható"
 
-STR_READER_INK_WEIGHT: "Betűvastagság (TTF)"
+STR_READER_INK_WEIGHT: "Betűvastagság"
 STR_INK_THINNER: "Vékonyabb"
 STR_INK_SLIGHTLY_THINNER: "Enyhén vékonyabb"
 STR_INK_ORIGINAL: "Eredeti"
