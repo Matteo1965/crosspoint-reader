@@ -110,7 +110,8 @@ namespace {
 // v94: protect meg+gyújt compounds from erroneous ggy reconstruction.
 // Restored Kobalt Hungarian compound protection families (HU-METALIO-PLUS-041).
 // v97: combined fixed leading dialogue/list gaps (HU-METALIO-PLUS-059).
-constexpr uint8_t SECTION_FILE_VERSION = 97;
+// v98: independent heading spacing when embedded styling is disabled.
+constexpr uint8_t SECTION_FILE_VERSION = 98;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
@@ -128,11 +129,18 @@ constexpr uint8_t SECTION_FILE_INCOMPLETE_VERSION = 0;
 // only fails (noisily, via the block-decode error path) when a page is loaded.
 // Derived so the pairing can't be forgotten: 0xFE for v28, 0xFD for v29, ...
 constexpr uint8_t SECTION_FILE_PARTIAL_VERSION = 0xFE - (SECTION_FILE_VERSION - 28);
-constexpr uint32_t HEADER_SIZE = sizeof(uint8_t) + sizeof(int) + sizeof(float) + sizeof(uint8_t) + sizeof(bool) + sizeof(uint8_t) +
+constexpr uint32_t HEADER_SIZE = sizeof(uint8_t) + sizeof(int) + sizeof(float) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(bool) + sizeof(uint8_t) +
                                  sizeof(uint16_t) + sizeof(uint16_t) + sizeof(uint16_t) + sizeof(bool) + sizeof(bool) +
                                  sizeof(uint8_t) + sizeof(bool) + sizeof(uint32_t) + sizeof(uint32_t) +
                                  sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(int8_t) +
                                  sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint16_t) + sizeof(bool) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(bool);
+bool hasReadableSectionHeader(HalFile& file) {
+  if (file.size() < HEADER_SIZE) return false;
+  file.seek(0);
+  uint8_t version = 0;
+  serialization::readPod(file, version);
+  return version == SECTION_FILE_VERSION || version == SECTION_FILE_PARTIAL_VERSION;
+}
 }  // namespace
 
 // Out-of-line so the unique_ptr<ChapterHtmlSlimParser> in BuildContext can be
@@ -176,7 +184,7 @@ void Section::writeSectionFileHeader(const ReaderRenderSpec& spec) {
     return;
   }
   static_assert(HEADER_SIZE == sizeof(SECTION_FILE_VERSION) + sizeof(spec.fontId) + sizeof(spec.lineCompression) +
-                                   sizeof(spec.extraParagraphSpacing) + sizeof(spec.fixedDialogueSpacing) + sizeof(spec.paragraphIndentSpaces) +
+                                   sizeof(spec.extraParagraphSpacing) + sizeof(spec.headingSpacingPercent) + sizeof(spec.fixedDialogueSpacing) + sizeof(spec.paragraphIndentSpaces) +
                                    sizeof(spec.paragraphAlignment) + sizeof(spec.viewportWidth) +
                                    sizeof(spec.viewportHeight) + sizeof(pageCount) + sizeof(spec.hyphenationEnabled) +
                                     sizeof(spec.hungarianMinPrefix) + sizeof(spec.hungarianMinSuffix) +
@@ -192,6 +200,7 @@ void Section::writeSectionFileHeader(const ReaderRenderSpec& spec) {
   serialization::writePod(file, spec.fontId);
   serialization::writePod(file, spec.lineCompression);
   serialization::writePod(file, spec.extraParagraphSpacing);
+  serialization::writePod(file, spec.headingSpacingPercent);
   serialization::writePod(file, spec.fixedDialogueSpacing);
   serialization::writePod(file, spec.paragraphIndentSpaces);
   serialization::writePod(file, spec.paragraphAlignment);
@@ -241,6 +250,7 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
     uint16_t fileViewportWidth, fileViewportHeight;
     float fileLineCompression;
     uint8_t fileExtraParagraphSpacing;
+    uint8_t fileHeadingSpacingPercent;
     bool fileFixedDialogueSpacing;
     uint8_t fileParagraphIndentSpaces;
     uint8_t fileParagraphAlignment;
@@ -260,6 +270,7 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
     serialization::readPod(file, fileFontId);
     serialization::readPod(file, fileLineCompression);
     serialization::readPod(file, fileExtraParagraphSpacing);
+    serialization::readPod(file, fileHeadingSpacingPercent);
     serialization::readPod(file, fileFixedDialogueSpacing);
     serialization::readPod(file, fileParagraphIndentSpaces);
     serialization::readPod(file, fileParagraphAlignment);
@@ -280,7 +291,8 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
     serialization::readPod(file, filePublisherFonts);
 
     if (spec.fontId != fileFontId || spec.lineCompression != fileLineCompression ||
-        spec.extraParagraphSpacing != fileExtraParagraphSpacing || spec.fixedDialogueSpacing != fileFixedDialogueSpacing ||
+        spec.extraParagraphSpacing != fileExtraParagraphSpacing || spec.headingSpacingPercent != fileHeadingSpacingPercent ||
+        spec.fixedDialogueSpacing != fileFixedDialogueSpacing ||
         spec.paragraphIndentSpaces != fileParagraphIndentSpaces || spec.paragraphAlignment != fileParagraphAlignment ||
         spec.viewportWidth != fileViewportWidth || spec.viewportHeight != fileViewportHeight ||
         spec.hyphenationEnabled != fileHyphenationEnabled ||
@@ -545,6 +557,7 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
   ctx->parser->setTextSpacing(spec.characterSpacing, spec.wordSpacingPercent, spec.opticalMarginPixels, spec.optimizeLetterSpacing,
                                spec.letterSpacingOptimizationThreshold);
   ctx->parser->setParagraphIndentSpaces(spec.paragraphIndentSpaces);
+  ctx->parser->setHeadingSpacingPercent(spec.headingSpacingPercent);
   ctx->parser->setFixedDialogueSpacing(spec.fixedDialogueSpacing);
   ctx->parser->setPublisherFonts(spec.publisherFonts);
   Hyphenator::setPreferredLanguage(epub->getLanguage());
@@ -945,7 +958,7 @@ std::unique_ptr<Page> Section::loadPageDuringBuild(const int page) {
 // `file` open on the tmp .bin.
 std::unique_ptr<Page> Section::loadPageAt(const int page) const {
   HalFile f;
-  if (!Storage.openFileForRead("SCT", filePath, f)) {
+  if (!Storage.openFileForRead("SCT", filePath, f) || !hasReadableSectionHeader(f)) {
     return nullptr;
   }
 
@@ -1041,7 +1054,7 @@ std::optional<uint16_t> Section::getCachedPageCount() const {
 }
 
 bool Section::openAnchorMap(HalFile& f, uint16_t& count) const {
-  if (!Storage.openFileForRead("SCT", filePath, f)) {
+  if (!Storage.openFileForRead("SCT", filePath, f) || !hasReadableSectionHeader(f)) {
     return false;
   }
 
@@ -1077,7 +1090,7 @@ std::optional<uint16_t> Section::getPageForAnchor(const std::string& anchor) con
 
 std::optional<uint16_t> Section::getPageForParagraphIndex(const uint16_t pIndex) const {
   HalFile f;
-  if (!Storage.openFileForRead("SCT", filePath, f)) {
+  if (!Storage.openFileForRead("SCT", filePath, f) || !hasReadableSectionHeader(f)) {
     return std::nullopt;
   }
 
@@ -1116,7 +1129,7 @@ std::optional<uint16_t> Section::getPageForParagraphIndex(const uint16_t pIndex)
 
 std::optional<uint16_t> Section::getParagraphIndexForPage(const uint16_t page) const {
   HalFile f;
-  if (!Storage.openFileForRead("SCT", filePath, f)) {
+  if (!Storage.openFileForRead("SCT", filePath, f) || !hasReadableSectionHeader(f)) {
     return std::nullopt;
   }
 
@@ -1148,7 +1161,7 @@ std::optional<uint16_t> Section::getParagraphIndexForPage(const uint16_t page) c
 
 std::optional<uint16_t> Section::getPageForListItemIndex(const uint16_t liIndex) const {
   HalFile f;
-  if (!Storage.openFileForRead("SCT", filePath, f)) {
+  if (!Storage.openFileForRead("SCT", filePath, f) || !hasReadableSectionHeader(f)) {
     return std::nullopt;
   }
 

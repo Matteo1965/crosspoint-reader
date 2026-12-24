@@ -17,6 +17,8 @@
 #include "SdCardFontSystem.h"
 #include "TextSettingsPreview.h"
 #include "components/UITheme.h"
+#include <Epub/HeadingSpacing.h>
+
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -27,7 +29,7 @@ constexpr StrId TAB_NAME_IDS[] = {StrId::STR_FONT, StrId::STR_SIZE, StrId::STR_L
 
 constexpr StrId LAYOUT_ROW_NAME_IDS[] = {
     StrId::STR_LINE_SPACING,          StrId::STR_WORD_SPACING, StrId::STR_OPTICAL_MARGIN, StrId::STR_LETTER_SPACING_OPTIMIZATION, StrId::STR_EXTRA_SPACING, StrId::STR_EXTRA_SPACING,
-    StrId::STR_PARAGRAPH_INDENTATION, StrId::STR_FIXED_DIALOGUE_SPACING, StrId::STR_ALIGNMENT,    StrId::STR_SCREEN_MARGIN};
+    StrId::STR_HEADING_SPACING, StrId::STR_PARAGRAPH_INDENTATION, StrId::STR_FIXED_DIALOGUE_SPACING, StrId::STR_ALIGNMENT,    StrId::STR_SCREEN_MARGIN};
 constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_HYPHENATION_NO_PREVIEW, StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_EMBEDDED_STYLE_NO_PREVIEW, StrId::STR_TEXT_AA_NO_PREVIEW,
@@ -446,6 +448,23 @@ void TextSettingsActivity::confirmLayoutRow(int row) {
       requestUpdate();
       break;
     }
+    case LayoutRow::HeadingSpacing: {
+      std::vector<std::string> options;
+      options.reserve(std::size(headingSpacing::kOptions));
+      int selected = 0;
+      for (const auto percent : headingSpacing::kOptions) {
+        if (percent == SETTINGS.headingSpacingPercent) selected = static_cast<int>(options.size());
+        options.emplace_back(percent == 0 ? tr(STR_STATE_OFF) : std::to_string(percent) + "%");
+      }
+      optionPopup_.show(StrId::STR_HEADING_SPACING_PICKER, options, selected, [](int idx) {
+        if (idx >= 0 && static_cast<size_t>(idx) < std::size(headingSpacing::kOptions)) {
+          SETTINGS.headingSpacingPercent = headingSpacing::kOptions[idx];
+          SETTINGS.saveToFile();
+        }
+      });
+      requestUpdate();
+      break;
+    }
     case LayoutRow::FixedDialogue:
       SETTINGS.fixedDialogueSpacing = !SETTINGS.fixedDialogueSpacing;
       SETTINGS.saveToFile();
@@ -533,6 +552,9 @@ void TextSettingsActivity::confirmLayoutRow(int row) {
 std::string TextSettingsActivity::layoutValueText(int row) const {
   switch (static_cast<LayoutRow>(row)) {
     case LayoutRow::ParaSpacing: return SETTINGS.extraParagraphSpacing ? std::to_string(SETTINGS.extraParagraphSpacingPercent) + "%" : tr(STR_STATE_OFF);
+    case LayoutRow::HeadingSpacing:
+      return SETTINGS.headingSpacingPercent == 0 ? tr(STR_STATE_OFF)
+                                                 : std::to_string(SETTINGS.headingSpacingPercent) + "%";
     case LayoutRow::FixedDialogue: return SETTINGS.fixedDialogueSpacing ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
     case LayoutRow::LineSpacing: {
       const uint8_t v = SETTINGS.lineSpacing;

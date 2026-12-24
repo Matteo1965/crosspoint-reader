@@ -16,6 +16,8 @@
 #include "ReaderFontSizes.h"
 #include "ReaderLineSpacing.h"
 #include "SettingsList.h"
+#include <Epub/HeadingSpacing.h>
+
 #include "fontIds.h"
 #include "util/ParagraphIndentMigration.h"
 #include "util/PluginLocations.h"
@@ -113,6 +115,7 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   // The displayed option list varies by board, so this setting uses a dynamic
   // display-index mapping and is skipped by the generic persistence loop.
   doc["extraParagraphSpacingPercent"] = extraParagraphSpacingPercent;
+  doc["headingSpacingPercent"] = headingSpacingPercent;
   doc["fixedDialogueSpacing"] = fixedDialogueSpacing;
   doc["letterSpacingOptimizationThreshold"] = letterSpacingOptimizationThreshold;
   doc["hyphenationThreshold"] = hyphenationThreshold;
@@ -218,6 +221,7 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
 
   extraParagraphSpacingPercent = doc["extraParagraphSpacingPercent"] | static_cast<uint8_t>(100);
   if (extraParagraphSpacingPercent > 100 || extraParagraphSpacingPercent % 25) extraParagraphSpacingPercent = 100;
+  headingSpacingPercent = headingSpacing::normalize(doc["headingSpacingPercent"] | 100);
   fixedDialogueSpacing = (doc["fixedDialogueSpacing"] | 0) ? 1 : 0;
   // Migrate old 100..150% (10% steps) to the nearest new 20% step.
   // Midpoints round up: 110->120, 130->140, 150->160.
@@ -395,6 +399,7 @@ ReaderRenderSpec CrossPointSettings::readerRenderSpec(const uint16_t viewportWid
   spec.hungarianMinSuffix = kMinSuffix[threshold];
   spec.softHyphenEnabled = softHyphenEnabled != 0;
   spec.embeddedStyle = embeddedStyle != 0;
+  spec.headingSpacingPercent = spec.embeddedStyle ? 0 : headingSpacing::normalize(headingSpacingPercent);
   // Same layout as Display, so switching between them keeps the section cache.
   spec.imageRendering = imageRendering == IMAGES_DISPLAY_BW ? static_cast<uint8_t>(IMAGES_DISPLAY) : imageRendering;
   spec.focusReadingEnabled = focusReadingEnabled != 0;

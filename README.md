@@ -168,9 +168,18 @@ publishes a placeholder frame, so the first uncached page may take longer to
 appear. If gray-plane allocation fails, the B/W frame is shown instead.
 Other panels and the existing B/W image path are unchanged.
 
+## Hungarian Edition heading spacing
+
+With embedded style off, the Layout tab's Heading spacing option controls the
+gap after HTML h1–h6 headings independently of paragraph spacing. Its eight
+values (off, 25%, 50%, 75%, 100%, 125%, 150%, 200%) are percentages of the
+body font's configured line advance; the default is 100%. Embedded style on
+retains the previous book formatting. Changing the active gap repaginates
+the section without deleting saved reading progress.
+
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-087` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-088` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open Audio from Home
 or select a track in the file browser. Playback initially uses the built-in speaker. The player displays elapsed

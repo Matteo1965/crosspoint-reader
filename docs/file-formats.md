@@ -90,6 +90,14 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Hungarian Edition version 98
+
+The header adds an unsigned `headingSpacingPercent` byte immediately after
+`extraParagraphSpacing`. It is zero when embedded style is enabled; otherwise
+it contains the selected body-line percentage. Both final and suspended
+section caches rebuild on a mismatch. Version 97 caches are invalidated;
+book metadata and saved reading positions are retained.
+
 ### Version 77
 
 The header gains a `publisherFonts` byte after `wordSpacingPercent` (0 off, 1 ignore

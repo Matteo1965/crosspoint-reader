@@ -56,6 +56,8 @@ class ChapterHtmlSlimParser {
   int fontId;
   float lineCompression;
   uint8_t extraParagraphSpacing;
+  uint8_t headingSpacingPercent = 0;
+  bool headingTextFlushedByBreak = false;
   bool fixedDialogueSpacing = false;
   uint8_t paragraphIndentSpaces = 2;
   int8_t characterSpacing = 0;
@@ -352,6 +354,7 @@ class ChapterHtmlSlimParser {
   }
   void setFixedDialogueSpacing(bool enabled) { fixedDialogueSpacing = enabled; }
   void setParagraphIndentSpaces(const uint8_t spaces) { paragraphIndentSpaces = spaces; }
+  void setHeadingSpacingPercent(uint8_t percent) { headingSpacingPercent = percent; }
   void setPublisherFonts(const PublisherFonts mode) { publisherFonts = mode; }
 
   // One-shot parse: builds every page before returning (begin + step* + finish).

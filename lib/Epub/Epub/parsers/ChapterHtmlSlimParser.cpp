@@ -18,6 +18,7 @@
 #include <new>
 
 #include "Epub.h"
+#include "Epub/HeadingSpacing.h"
 #include "Epub/Page.h"
 #include "Epub/VisibleTextUtils.h"
 #include "Epub/converters/ImageDecoderFactory.h"
@@ -905,6 +906,7 @@ void ChapterHtmlSlimParser::breakTextLine(const BlockStyle& style) {
     const int lineHeight = renderer.getLineHeight(fontId, lineCompression);
     currentPageNextY = static_cast<int16_t>(std::min<int>(viewportHeight, currentPageNextY + lineHeight));
   }
+  if (!embeddedStyle && headingDepth != INT_MAX && hasText) headingTextFlushedByBreak = true;
   startNewTextBlock(style, false);
   if (currentTextBlock && (hasText || effectivePreserveWhitespace)) currentTextBlock->suppressFirstLineIndent();
 }
@@ -2241,6 +2243,7 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     }
     self->applyBlockFontScale(headerBlockStyle, cssStyle, name);
     headerBlockStyle.keepWithNext = true;
+    self->headingTextFlushedByBreak = false;
     self->headingDepth = std::min(self->headingDepth, self->depth);
     self->openBoxScope(headerBlockStyle, cssStyle);
     const auto accumulated =
@@ -2921,6 +2924,16 @@ void XMLCALL ChapterHtmlSlimParser::endElement(void* userData, const XML_Char* n
 
   // Leaving heading: the block opened after it hyphenates again
   if (self->headingDepth == self->depth) {
+    // A terminal <br/> already laid out the heading with paragraphEnd=false.
+    // Apply its gap now if the final block is empty, without spacing empty headings.
+    if (!insideSkippedSubtree && !self->embeddedStyle && self->headingTextFlushedByBreak &&
+        self->currentTextBlock && self->currentTextBlock->isEmpty() && self->currentPage &&
+        !self->currentPage->elements.empty()) {
+      const int lineHeight = self->renderer.getLineHeight(self->fontId, self->lineCompression);
+      self->currentPageNextY += headingSpacing::bottomGap(lineHeight, true, false, self->headingSpacingPercent,
+                                                          self->extraParagraphSpacing);
+    }
+    self->headingTextFlushedByBreak = false;
     self->headingDepth = INT_MAX;
   }
 
@@ -3367,7 +3380,15 @@ void ChapterHtmlSlimParser::addLineToPage(std::unique_ptr<TextBlock> line, const
 
   if (currentPageNextY + contentHeight > viewportHeight) {
     size_t paragraphLines = 0;
-    const size_t carry = linesToCarry(paragraphLines);
+    size_t carry = linesToCarry(paragraphLines);
+    // A tall heading plus its configured gap may not fit with the next line.
+    if (!embeddedStyle && headingSpacingPercent > 0 && carry > 0) {
+      const auto& elements = currentPage->elements;
+      if (currentPageNextY - elements[elements.size() - carry]->yPos + contentHeight > viewportHeight) {
+        carry = 0;
+        paragraphLines = 0;
+      }
+    }
     breakPageCarryingLines(carry, paragraphLines, visibleOffset);
     if (stopRequested) return;
   }
@@ -3474,9 +3495,8 @@ void ChapterHtmlSlimParser::makePages(const bool includeLastLine, const bool par
       currentPageNextY += blockStyle.paddingBottom;
     }
 
-    // Extra paragraph spacing if enabled (default behavior)
-    if (extraParagraphSpacing > 0 && extraParagraphSpacing <= 100) {
-      currentPageNextY += ((lineHeight / 2) * extraParagraphSpacing + 50) / 100;
-    }
+    // keepWithNext is set only for headings; these use the independent gap with CSS off.
+    currentPageNextY += headingSpacing::bottomGap(lineHeight, blockStyle.keepWithNext, embeddedStyle,
+                                                   headingSpacingPercent, extraParagraphSpacing);
   }
 }
