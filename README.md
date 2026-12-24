@@ -139,9 +139,23 @@ The Metalio Hungarian Edition note list displays the note's list position and ch
 on one line with a compact single-line text preview, non-wrapping page controls and a page counter. Note positions are recalculated
 after deletion; saved note format is unchanged.
 
+## Metalio Plus Hungarian Edition book search
+
+Open **Book > Search in book** in the EPUB reader. Results show chapter titles
+and short excerpts in batches of 12. Select a match to jump to its source
+text offset and highlight the matching words. Back restores the position
+before the jump using the existing page-link stack. Searches scan EPUB spine
+text without a persistent full-text index; absolute page numbers are not
+computed for unlaid-out chapters. Latin/Hungarian case and combining accents
+are normalized, but accent distinctions are preserved. Block-level boundaries
+separate phrases. Explicit hidden elements and simple inline display:none are
+excluded from matches; stylesheet-defined visibility is not resolved.
+Unreadable chapters produce a partial-results notice. Scanning is synchronous
+per XHTML spine item, so cancellation can be delayed by a large item.
+
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-085` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-086` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open Audio from Home
 or select a track in the file browser. Playback initially uses the built-in speaker. The player displays elapsed

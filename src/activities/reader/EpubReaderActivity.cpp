@@ -40,6 +40,7 @@
 #include "EpubReaderClippingListActivity.h"
 #include "EpubReaderFootnoteSelectActivity.h"
 #include "EpubReaderPercentSelectionActivity.h"
+#include "EpubReaderSearchActivity.h"
 #include "EpubReaderUtils.h"
 #include "KOReaderCredentialStore.h"
 #include "KOReaderSyncActivity.h"
@@ -1419,6 +1420,41 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
       openDictionaryWordSelect();
       break;
     }
+    case EpubReaderMenuActivity::MenuAction::BOOK_SEARCH: {
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+      {
+        RenderLock lock;
+        if (section) {
+          rememberCurrentContentOffset();
+          cachedSpineIndex = currentSpineIndex;
+          cachedChapterTotalPageCount = section->pageCount;
+          nextPageNumber = section->currentPage;
+          section.reset();
+        }
+      }
+      auto activity = makeUniqueNoThrow<EpubReaderSearchActivity>(renderer, mappedInput, epub);
+      if (!activity) {
+        LOG_ERR("ESR", "OOM: search activity");
+        requestUpdate();
+        break;
+      }
+      startActivityForResult(std::move(activity), [this](const ActivityResult& result) {
+        const auto* hit = std::get_if<BookSearchResult>(&result.data);
+        if (result.isCancelled || !hit) return;
+        {
+          RenderLock lock;
+          pushLinkPosition();
+          searchHighlight = *hit;
+        }
+        ProgressChangeResult progress;
+        progress.spineIndex = hit->spineIndex;
+        progress.hasVisibleTextOffset = true;
+        progress.visibleTextOffset = hit->startOffset;
+        applyProgressChange(progress);
+      });
+#endif
+      break;
+    }
     case EpubReaderMenuActivity::MenuAction::MANUAL_DICTIONARY_SEARCH: {
       if (SETTINGS.dictionaryName[0] == '\0') {
         showDictionaryMessage = true;
@@ -1930,9 +1966,16 @@ void EpubReaderActivity::renderBook() {
         const int target = pendingPageJump.has_value() ? *pendingPageJump : (nextPageNumber < 0 ? 0 : nextPageNumber);
         const bool anchorJump = !pendingAnchor.empty();
 
+        // A raw source offset is covered only when a cached page actually
+        // starts at or beyond it, not merely when the fallback page is cached.
+        const auto lastCachedOffset = offsetJump && section->isPartial() && section->pageCount > 0
+                                          ? section->getVisibleTextOffsetForPage(section->pageCount - 1)
+                                          : std::nullopt;
+        const bool offsetAvailable = lastCachedOffset && *offsetJump <= *lastCachedOffset;
         if (section->isPartial() &&
             (anchorJump ? section->getPageForAnchor(pendingAnchor).has_value()
-                        : target + PARTIAL_REBUILD_START_MARGIN < static_cast<int>(section->pageCount))) {
+             : offsetJump ? offsetAvailable
+                          : target + PARTIAL_REBUILD_START_MARGIN < static_cast<int>(section->pageCount))) {
           LOG_DBG("ERS", "Partial covers target %d of %d; deferring extension build", target, section->pageCount);
         } else {
           const size_t spineBytes =
@@ -1943,7 +1986,7 @@ void EpubReaderActivity::renderBook() {
           if (anchorJump) {
             showPopup = !section->findAnchor(pendingAnchor).has_value() && spineBytes > BUILD_POPUP_BYTE_THRESHOLD;
           } else {
-            const bool targetAvailable = target < static_cast<int>(section->pageCount);
+            const bool targetAvailable = offsetJump ? offsetAvailable : target < static_cast<int>(section->pageCount);
             showPopup = !targetAvailable && ((spineBytes > BUILD_POPUP_BYTE_THRESHOLD && willInflate) ||
                                              target > BUILD_POPUP_PAGE_THRESHOLD);
           }
@@ -2625,15 +2668,19 @@ int EpubReaderActivity::clippingAtPoint(const Page& page, const int x, const int
 
 bool EpubReaderActivity::drawClippingHighlights(const Page& page, const int fontId, const int orientedMarginTop,
                                                 const int orientedMarginLeft) const {
-  if (!section || !CLIPPINGS.hasClippings() || section->currentPage < 0 || section->currentPage >= section->pageCount) {
-    return false;
-  }
+  if (!section || section->currentPage < 0 || section->currentPage >= section->pageCount) return false;
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  const bool searchInChapter = searchHighlight && searchHighlight->spineIndex == currentSpineIndex;
+#else
+  constexpr bool searchInChapter = false;
+#endif
+  if (!CLIPPINGS.hasClippings() && !searchInChapter) return false;
 
   size_t chapterClippings = 0;
   for (size_t i = 0; i < CLIPPINGS.clippingCount(); ++i) {
     if (CLIPPINGS.clippingAt(i)->spineIndex == currentSpineIndex) ++chapterClippings;
   }
-  if (!chapterClippings) return false;
+  if (!chapterClippings && !searchInChapter) return false;
 
   const auto started = millis();
   size_t highlightedWords = 0;
@@ -2641,6 +2688,10 @@ bool EpubReaderActivity::drawClippingHighlights(const Page& page, const int font
   const uint32_t layoutSignature =
       readerRenderSpecSignature(SETTINGS.readerRenderSpec(buildViewportWidth, buildViewportHeight));
   const auto isHighlighted = [&](const uint16_t wordIndex, const TextBlock::SourceRange range) {
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+    if (searchInChapter && range.start != UINT32_MAX && range.end != UINT32_MAX &&
+        range.start < searchHighlight->endOffset && range.end > searchHighlight->startOffset) return true;
+#endif
     // ponytail: scan at most 256 C3 / 1024 S3 clippings per word; index by chapter if this becomes slow.
     for (size_t index = 0; index < CLIPPINGS.clippingCount(); ++index) {
       const Clipping& clipping = *CLIPPINGS.clippingAt(index);
@@ -3557,19 +3608,7 @@ void EpubReaderActivity::navigateToHref(const std::string& hrefStr, const bool s
     return;
   }
 
-  if (savePosition) {
-    // Full: drop the oldest entry so Back always returns from the newest jump.
-    if (footnoteDepth == MAX_FOOTNOTE_DEPTH) {
-      std::copy(savedPositions + 1, savedPositions + MAX_FOOTNOTE_DEPTH, savedPositions);
-      footnoteDepth--;
-    }
-    // A child screen (menu, footnote list) may have released the section;
-    // nextPageNumber then holds the page it was on.
-    const int page = section ? section->currentPage : nextPageNumber;
-    savedPositions[footnoteDepth] = {currentSpineIndex, page};
-    footnoteDepth++;
-    LOG_DBG("ERS", "Saved position [%d]: spine %d, page %d", footnoteDepth, currentSpineIndex, page);
-  }
+  if (savePosition) pushLinkPosition();
 
   {
     RenderLock lock;
@@ -3581,6 +3620,16 @@ void EpubReaderActivity::navigateToHref(const std::string& hrefStr, const bool s
   }
   requestUpdate();
   LOG_DBG("ERS", "Navigated to spine %d for href: %s", targetSpineIndex, hrefStr.c_str());
+}
+
+void EpubReaderActivity::pushLinkPosition() {
+  if (footnoteDepth == MAX_FOOTNOTE_DEPTH) {
+    std::copy(savedPositions + 1, savedPositions + MAX_FOOTNOTE_DEPTH, savedPositions);
+    --footnoteDepth;
+  }
+  const int page = section ? section->currentPage : nextPageNumber;
+  savedPositions[footnoteDepth++] = {currentSpineIndex, page};
+  LOG_DBG("ERS", "Saved position [%d]: spine %d, page %d", footnoteDepth, currentSpineIndex, page);
 }
 
 void EpubReaderActivity::saveLinkStack() const {
@@ -3637,6 +3686,9 @@ void EpubReaderActivity::restoreSavedPosition() {
 
   {
     RenderLock lock;
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+    searchHighlight.reset();
+#endif
     clearDeferredReposition();
     currentSpineIndex = pos.spineIndex;
     nextPageNumber = pos.pageNumber;
@@ -3804,3 +3856,4 @@ CrossPointPosition EpubReaderActivity::getCurrentPosition() const {
   }
   return localPos;
 }
+

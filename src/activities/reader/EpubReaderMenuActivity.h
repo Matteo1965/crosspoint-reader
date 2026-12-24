@@ -35,7 +35,8 @@ class EpubReaderMenuActivity final : public UiTabListActivity {
     DELETE_CACHE,
     DICTIONARY,
     MANUAL_DICTIONARY_SEARCH,
-    DICTIONARY_SETTINGS
+    DICTIONARY_SETTINGS,
+    BOOK_SEARCH
   };
 
   struct MenuItem {
@@ -113,3 +114,4 @@ class EpubReaderMenuActivity final : public UiTabListActivity {
   int totalPages = 0;
   int bookProgressPercent = 0;
 };
+

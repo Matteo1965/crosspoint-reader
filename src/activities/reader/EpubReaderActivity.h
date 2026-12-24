@@ -39,6 +39,9 @@ class EpubReaderActivity final : public ReaderActivity {
   std::optional<uint32_t> cachedVisibleTextOffset;
   std::optional<uint32_t> currentPageVisibleOffset;
   std::optional<uint32_t> pendingOffsetJump;
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  std::optional<BookSearchResult> searchHighlight;
+#endif
   unsigned long lastPageTurnTime = 0UL;
   unsigned long lastCapacitiveTurn = 0UL;
   bool hasCapacitiveTurn = false;
@@ -243,6 +246,7 @@ class EpubReaderActivity final : public ReaderActivity {
   void updateBookmarkFlag();
 
   void navigateToHref(const std::string& href, bool savePosition = false);
+  void pushLinkPosition();
   void restoreSavedPosition();
 
   void renderContents(std::unique_ptr<Page> page, int orientedMarginTop, int orientedMarginRight,
@@ -298,3 +302,4 @@ class EpubReaderActivity final : public ReaderActivity {
   ScreenshotInfo getScreenshotInfo() const override;
   CrossPointPosition getCurrentPosition() const;
 };
+

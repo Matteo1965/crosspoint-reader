@@ -55,6 +55,12 @@ struct ClippingResult {
   bool cursorAtStart = false;
 };
 
+struct BookSearchResult {
+  int spineIndex = 0;
+  uint32_t startOffset = 0;
+  uint32_t endOffset = 0;
+};
+
 struct ProgressChangeResult {
   int spineIndex = 0;
   int page = 0;
@@ -84,7 +90,8 @@ struct FilePathResult {
 
 using ResultVariant =
     std::variant<std::monostate, WifiResult, KeyboardResult, MenuResult, ChapterResult, PercentResult, IntervalResult,
-                 PageResult, ClippingResult, ProgressChangeResult, NetworkModeResult, FootnoteResult, FilePathResult>;
+                 PageResult, ClippingResult, ProgressChangeResult, NetworkModeResult, FootnoteResult, FilePathResult,
+                 BookSearchResult>;
 
 struct ActivityResult {
   bool isCancelled = false;
@@ -99,3 +106,4 @@ struct ActivityResult {
 };
 
 using ActivityResultHandler = std::function<void(const ActivityResult&)>;
+

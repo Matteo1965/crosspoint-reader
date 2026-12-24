@@ -65,7 +65,7 @@ void EpubReaderMenuActivity::splitMenuItems() {
       MenuAction::AUTO_PAGE_TURN,
       MenuAction::GO_TO_PERCENT, MenuAction::TEXT_SETTINGS, MenuAction::GO_HOME};
   constexpr MenuAction bookOrder[] = {
-      MenuAction::BOOK_DESCRIPTION, MenuAction::BOOK_METADATA,
+      MenuAction::BOOK_DESCRIPTION, MenuAction::BOOK_METADATA, MenuAction::BOOK_SEARCH,
       MenuAction::DICTIONARY, MenuAction::MANUAL_DICTIONARY_SEARCH,
       MenuAction::DICTIONARY_SETTINGS, MenuAction::ROTATE_SCREEN,
       MenuAction::SCREENSHOT, MenuAction::SYNC, MenuAction::BLUETOOTH};
@@ -175,6 +175,9 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   items.push_back({MenuAction::BOOK_METADATA, StrId::STR_TEXT_SETTINGS,
                    I18N.getLanguage() == Language::HU ? "Metaadatok" : "Metadata", true});
   items.push_back({MenuAction::TEXT_SETTINGS, StrId::STR_TEXT_SETTINGS});
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  items.push_back({MenuAction::BOOK_SEARCH, StrId::STR_BOOK_SEARCH});
+#endif
 }
 
 void EpubReaderMenuActivity::toggleBluetooth() {
@@ -384,3 +387,4 @@ void EpubReaderMenuActivity::render(RenderLock&& lock) {
 
   UiListActivity::render(std::move(lock));
 }
+
