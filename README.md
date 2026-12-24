@@ -153,9 +153,24 @@ excluded from matches; stylesheet-defined visibility is not resolved.
 Unreadable chapters produce a partial-results notice. Scanning is synchronous
 per XHTML spine item, so cancellation can be delayed by a large item.
 
+## Metalio Plus Hungarian Edition text weight and illustrated pages
+
+The reader's Style tab offers five TTF ink-weight levels. Original preserves
+the previous rasterization; the other levels adjust coverage before the
+existing 1-/2-bit quantization without changing glyph advances or font files.
+Bitmap fonts, UI font faces and publisher-embedded fonts keep their existing
+appearance. The selected SD-card TTF reader font and its sized variants
+invalidate their bitmap caches on changes.
+
+On Metalio Plus, illustrated grayscale pages use the SDK's combined base
+and grayscale activation when supported. The initial image decode no longer
+publishes a placeholder frame, so the first uncached page may take longer to
+appear. If gray-plane allocation fails, the B/W frame is shown instead.
+Other panels and the existing B/W image path are unchanged.
+
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-086` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-087` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open Audio from Home
 or select a track in the file browser. Playback initially uses the built-in speaker. The player displays elapsed

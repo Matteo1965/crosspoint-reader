@@ -134,6 +134,12 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Value(StrId::STR_PARAGRAPH_INDENTATION, &CrossPointSettings::paragraphIndentSpaces, {0, 5, 1},
                           "paragraphIndentSpaces", StrId::STR_CAT_READER)
            .withTextSettings());
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  emit(SettingInfo::Enum(StrId::STR_READER_INK_WEIGHT, &CrossPointSettings::readerInkWeight,
+                         {StrId::STR_INK_THINNER, StrId::STR_INK_SLIGHTLY_THINNER, StrId::STR_INK_ORIGINAL,
+                          StrId::STR_INK_SLIGHTLY_THICKER, StrId::STR_INK_THICKER},
+                         "readerInkWeight", StrId::STR_CAT_READER).withTextSettings());
+#endif
   emit(SettingInfo::Toggle(StrId::STR_TEXT_AA, &CrossPointSettings::textAntiAliasing, "textAntiAliasing",
                            StrId::STR_CAT_READER)
            .withTextSettings());

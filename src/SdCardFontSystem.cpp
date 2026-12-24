@@ -334,6 +334,10 @@ void SdCardFontSystem::ensureReaderFontLoaded(GfxRenderer& renderer, const bool 
     // An opportunistic scan can lose a family whose open source files still work.
     if (!wantedFam && readerFontUnavailable_ && !registryWasDirty && ttf_ && ttfFamily_ == wantedFamily &&
         ttfPointSize_ == SETTINGS.fontPointSize) {
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+      ttf_->setReaderInkWeight(SETTINGS.readerInkWeight);
+      for (auto& variant : ttfVariants_) variant.font->setReaderInkWeight(SETTINGS.readerInkWeight);
+#endif
       return;
     }
   }
@@ -736,6 +740,9 @@ bool SdCardFontSystem::loadTtfVariant(const uint8_t pointSize, const int fontId)
     return false;
   }
   // Variants carry headings and inline runs, sharing ttf_'s FreeType faces.
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  font->setReaderInkWeight(SETTINGS.readerInkWeight);
+#endif
   if (!font->loadVariantOf(*ttf_, pointSize, /*twoBit=*/true, /*glyphCacheBytes=*/64 * 1024, /*maxGlyphs=*/512))
     return false;
   font->build(" ");
@@ -978,7 +985,17 @@ void SdCardFontSystem::loadTtfFamily(const SdCardFontFamilyInfo& family, GfxRend
   const uint8_t size = SETTINGS.fontPointSize;
 
   // Already loaded, same family + size, and disk unchanged → nothing to do.
-  if (!registryWasDirty && ttf_ && ttfFamily_ == family.name && ttfPointSize_ == size) return;
+  if (!registryWasDirty && ttf_ && ttfFamily_ == family.name && ttfPointSize_ == size) {
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+    ttf_->setReaderInkWeight(SETTINGS.readerInkWeight);
+    for (auto& variant : ttfVariants_) variant.font->setReaderInkWeight(SETTINGS.readerInkWeight);
+#endif
+    return;
+  }
+
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  if (ttf_ && ttfFamily_ == family.name) ttf_->setReaderInkWeight(SETTINGS.readerInkWeight);
+#endif
 
   // Reader-face glyph-cache budget (used by both the resize fast path and the
   // full load below): the default 32 KB holds ~90 CJK glyphs, but a CJK page
@@ -1038,6 +1055,9 @@ void SdCardFontSystem::loadTtfFamily(const SdCardFontFamilyInfo& family, GfxRend
     return;
   }
   addTtfSources(*ttf_, ttfSources_);
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  ttf_->setReaderInkWeight(SETTINGS.readerInkWeight);
+#endif
   const bool ok = ttf_->load(size, /*twoBit=*/true, cacheBytes, maxGlyphs);
   if (!ok) {
     // init failure is ambiguous (corrupt font vs. transient OOM inside

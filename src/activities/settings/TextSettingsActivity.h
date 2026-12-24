@@ -50,6 +50,9 @@ class TextSettingsActivity final : public UiTabListActivity {
     SoftHyphen,
     EmbeddedStyle,
     AntiAliasing,
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+    InkWeight,
+#endif
 #if CROSSPOINT_VECTOR_FONTS
     PublisherFonts,  // option popup, not a checkbox
 #endif

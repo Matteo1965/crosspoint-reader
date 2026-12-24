@@ -2367,12 +2367,13 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   const auto grayscale = renderer.grayscaleCapabilities(absoluteImageGrayscale ? HalDisplay::GrayscaleMode::Absolute
                                                                                : HalDisplay::GrayscaleMode::Overlay);
   const bool tiledGrayscale = needsAnyGrayscale && grayscale.stripUploads;
-  // Paper Mono only (no other panel combines): defer the B/W base activation so
-  // the gray planes join it in a single waveform. Displaying the base
-  // separately makes the gray pass re-drive the whole text body — a visible
-  // flash on every AA page. The EEGO A4 combines image pages too: its driver
-  // then shows base and grays itself instead of repainting a displayed base.
-  const bool combinedGrayscaleBase = tiledGrayscale && (!pageHasImages || BoardConfig::isEegoA4()) &&
+  // A combined-capable panel can stage the B/W base, then activate it with
+  // the gray planes instead of redrawing the text in a second waveform.
+  // EEGO A4 and Metalio Plus also combine illustrated pages.
+  const bool metalioCombinedImage = BoardConfig::isMetalioEInk4Plus() && pageHasImages && tiledGrayscale &&
+                                    grayscale.base == HalDisplay::GrayscaleBase::Combined;
+  const bool combinedGrayscaleBase = tiledGrayscale &&
+                                     (!pageHasImages || BoardConfig::isEegoA4() || metalioCombinedImage) &&
                                      grayscale.base == HalDisplay::GrayscaleBase::Combined;
   const bool overlapRefresh = tiledGrayscale && grayscale.asyncBase && !pageHasImages;
   auto renderGrayscalePass = [&]() {
@@ -2387,7 +2388,8 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     if (absoluteImageGrayscale || BoardConfig::isEegoA4()) renderStatusBar();
   };
 
-  if (pageHasImagesNeedingDecode) {
+  // On Metalio, let the decoder finish before the single combined activation.
+  if (pageHasImagesNeedingDecode && !metalioCombinedImage) {
     page->renderWithImagePlaceholders(renderer, fontId, orientedMarginLeft, orientedMarginTop);
     renderStatusBar();
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
@@ -2408,6 +2410,18 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
       return;
     }
     LOG_DBG("ERS", "Image page: absolute grayscale waveform");
+    pagesUntilFullRefresh = 1;
+  } else if (metalioCombinedImage) {
+    // EPDiy stages the B/W base and activates it with the image/text gray
+    // planes. Keep the existing cleanup cadence for illustrated pages.
+    const auto baseMode = cleanImageBasePending ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
+    // The explicit Overlay API also stages a dirty inversion transition.
+    // The legacy overload would activate B/W immediately in that case.
+    if (!renderer.displayGrayscaleBase(HalDisplay::GrayscaleMode::Overlay, baseMode)) {
+      renderer.displayBuffer(baseMode);
+      pagesUntilFullRefresh = 1;
+      return;
+    }
     pagesUntilFullRefresh = 1;
   } else if (pageHasImages && !combinedGrayscaleBase) {
     // Image pages use one base refresh before the grayscale pass. FAST leaves
@@ -2536,7 +2550,11 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
       renderer.waitRefreshComplete();
       if (!scratch) {
         LOG_ERR("ERS", "OOM: grayscale strip scratch (%d bytes); skipping AA this page", gwBytes * STRIP_ROWS);
-        if (overlapRefresh || combinedGrayscaleBase) {
+        if (metalioCombinedImage) {
+          // A staged EPDiy base has not reached the glass; show the intact
+          // B/W frame with cleanup, including after a dirty inversion transition.
+          renderer.displayBuffer(HalDisplay::HALF_REFRESH);
+        } else if (overlapRefresh || combinedGrayscaleBase) {
           // The BW refresh ran the shadow-free async path, so controller RAM's
           // differential baseline was never rebuilt. Even with AA skipped it must
           // be re-synced from the intact BW framebuffer, or the next differential

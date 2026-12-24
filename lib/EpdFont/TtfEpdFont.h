@@ -78,6 +78,11 @@ class TtfEpdFont {
   // Requested weight for regular vector UI text, set before load().
   void setRegularWeight(int weight) { regularWeight_ = weight >= 400 && weight <= 800 ? weight : 400; }
 
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  // Only the reader owner sets this; UI faces retain original coverage.
+  void setReaderInkWeight(uint8_t level);
+#endif
+
   EpdFontFamily family() const;
 
   // Identifies the configured sources' content: each file's size and sfnt
@@ -221,6 +226,9 @@ class TtfEpdFont {
   uint32_t size26_6_ = 0;                // exact 26.6 ppem (pt @150DPI), no whole-pixel rounding
   uint16_t pointSize_ = 0;
   int regularWeight_ = 400;
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  uint8_t readerInkWeight_ = 2;
+#endif
   bool loaded_ = false;
   // Set while a glyph fault runs MemoryManager::ensureFree(): the eviction
   // sink calls releaseResidentCaches() on every TTF font, and tearing down

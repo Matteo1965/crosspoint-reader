@@ -310,6 +310,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t letterSpacingOptimizationThreshold = 160;  // 100..200%, in 20% increments
   int8_t getCharacterSpacing() const { return 0; }
   uint8_t textAntiAliasing = 1;
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  uint8_t readerInkWeight = 2;
+#endif
   // Short power button click behaviour
   uint8_t shortPwrBtn = IGNORE;
   // Power double click (see hasPowerDoubleClick()); Ignore disables the

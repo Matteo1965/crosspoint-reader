@@ -31,10 +31,17 @@ constexpr StrId LAYOUT_ROW_NAME_IDS[] = {
 constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_HYPHENATION_NO_PREVIEW, StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_EMBEDDED_STYLE_NO_PREVIEW, StrId::STR_TEXT_AA_NO_PREVIEW,
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+                                        StrId::STR_READER_INK_WEIGHT,
+#endif
 #if CROSSPOINT_VECTOR_FONTS
                                         StrId::STR_PUBLISHER_FONTS
 #endif
 };
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+constexpr StrId INK_WEIGHT_IDS[] = {StrId::STR_INK_THINNER, StrId::STR_INK_SLIGHTLY_THINNER, StrId::STR_INK_ORIGINAL,
+                                    StrId::STR_INK_SLIGHTLY_THICKER, StrId::STR_INK_THICKER};
+#endif
 #if CROSSPOINT_VECTOR_FONTS
 constexpr StrId PUBLISHER_FONTS_IDS[] = {StrId::STR_STATE_OFF, StrId::STR_PUBLISHER_FONTS_ACCENTS,
                                          StrId::STR_PUBLISHER_FONTS_ALL};
@@ -248,6 +255,12 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
       default:
         break;
     }
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+    if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::InkWeight)) {
+      const auto v = SETTINGS.readerInkWeight;
+      rowValues_[i] = I18N.get(v < std::size(INK_WEIGHT_IDS) ? INK_WEIGHT_IDS[v] : StrId::STR_INK_ORIGINAL);
+    }
+#endif
     if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::HyphenationThreshold)) {
       static constexpr const char* values[] = {"1-1", "1-2", "2-2", "2-3", "3-3"};
       rowValues_[i] = values[std::min<uint8_t>(SETTINGS.hyphenationThreshold, 4)];
@@ -282,7 +295,7 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
     props.rowHeight = 38;
     props.rowGap = 0;
   } else if (tab_ == Tab::Style) {
-    // Seven style rows, including Publisher Fonts, must remain visible.
+    // Compact style rows keep the preview and list usable.
     props.rowHeight = 38;
     props.rowGap = 0;
   }
@@ -302,6 +315,9 @@ const char* TextSettingsActivity::confirmLabelText() const {
     case Tab::Style:
 #if CROSSPOINT_VECTOR_FONTS
       if (ringPos() - 1 == static_cast<int>(StyleRow::PublisherFonts)) return tr(STR_SELECT);
+#endif
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+      if (ringPos() - 1 == static_cast<int>(StyleRow::InkWeight)) return tr(STR_SELECT);
 #endif
       return tr(STR_TOGGLE);
     default:
@@ -575,6 +591,23 @@ void TextSettingsActivity::confirmStyleRow(int row) {
     case StyleRow::AntiAliasing:
       SETTINGS.textAntiAliasing = !SETTINGS.textAntiAliasing;
       break;
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+    case StyleRow::InkWeight:
+      optionPopup_.show(StrId::STR_READER_INK_WEIGHT, INK_WEIGHT_IDS,
+                        static_cast<int>(std::size(INK_WEIGHT_IDS)), SETTINGS.readerInkWeight, [this](int idx) {
+                          if (idx < 0 || idx >= static_cast<int>(std::size(INK_WEIGHT_IDS)) ||
+                              idx == SETTINGS.readerInkWeight) return;
+                          {
+                            RenderLock lock;
+                            SETTINGS.readerInkWeight = static_cast<uint8_t>(idx);
+                            sdFontSystem.ensureLoaded(renderer, /*retryUnavailable=*/false);
+                            previewLayout_.key = {};
+                          }
+                          SETTINGS.saveToFile();
+                        });
+      requestUpdate();
+      return;
+#endif
 #if CROSSPOINT_VECTOR_FONTS
     case StyleRow::PublisherFonts:
       optionPopup_.show(StrId::STR_PUBLISHER_FONTS, PUBLISHER_FONTS_IDS,

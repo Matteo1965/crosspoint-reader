@@ -16,6 +16,9 @@
 
 #include "Fnv1a.h"
 #include "ShapingTokens.h"
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+#include "ReaderInkWeight.h"
+#endif
 
 namespace {
 
@@ -399,6 +402,17 @@ void TtfEpdFont::trimTail(Face& f) {
   f.flushed = true;
 }
 
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+void TtfEpdFont::setReaderInkWeight(uint8_t level) {
+  level = readerInkWeight::normalize(level);
+  if (readerInkWeight_ == level) return;
+  readerInkWeight_ = level;
+  // Cached pixels reflect the previous coverage thresholds. Keep the existing
+  // arena capacity, but invalidate all glyph entries before the next draw.
+  for (Face& f : faces_) flushFace(f);
+}
+#endif
+
 void TtfEpdFont::clearCache() {
   // Retain resident glyph data across PrewarmScopes (mirrors SdCardFont::resetStyleMiniData):
   // build() faults only missing codepoints against f.cps, which lets the idle
@@ -573,6 +587,14 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp, const bool al
     uint8_t* dst = bmpVec.data() + bmpUsed;
     for (size_t i = 0; i < bytes; ++i) dst[i] = 0;
     for (uint32_t i = 0; i < px; ++i) {
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+      const uint8_t v = readerInkWeight::quantize(g->pixels[i], readerInkWeight_, f.twoBit);
+      if (f.twoBit) {
+        dst[i >> 2] |= static_cast<uint8_t>(v << ((3 - (i & 3)) * 2));
+      } else if (v) {
+        dst[i >> 3] |= static_cast<uint8_t>(1u << (7 - (i & 7)));
+      }
+#else
       const uint8_t a = g->pixels[i];
       if (f.twoBit) {
         // Same 25/50/75% level thresholds as the .cpfont converter
@@ -586,6 +608,7 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp, const bool al
       } else if (a >= 128) {
         dst[i >> 3] |= static_cast<uint8_t>(1u << (7 - (i & 7)));
       }
+#endif
     }
     eg.width = static_cast<uint8_t>(g->width);
     eg.height = static_cast<uint8_t>(g->height);
