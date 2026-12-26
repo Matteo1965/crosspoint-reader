@@ -28,6 +28,14 @@ CssTextAlign toCssAlign(uint8_t align) {
   return static_cast<CssTextAlign>(align);
 }
 
+bool previewHyphenationEnabled() {
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  return true;
+#else
+  return SETTINGS.hyphenationEnabled != 0;
+#endif
+}
+
 // Lay the sample text out through the reader engine into layout.lines
 void relayout(PreviewLayout& layout, const GfxRenderer& renderer, int fontId, int textWidth) {
   layout.lines.clear();
@@ -36,8 +44,11 @@ void relayout(PreviewLayout& layout, const GfxRenderer& renderer, int fontId, in
   style.alignment = toCssAlign(SETTINGS.paragraphAlignment);
   style.textAlignDefined = true;  // honor the user's choice; RTL auto-detected from text
 
-  ParsedText parsed(SETTINGS.hyphenationEnabled != 0, SETTINGS.focusReadingEnabled != 0, style,
+  ParsedText parsed(previewHyphenationEnabled(), SETTINGS.focusReadingEnabled != 0, style,
                     SETTINGS.paragraphIndentSpaces);
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  parsed.setHyphenationLanguageOverride(I18N.getLanguage() == Language::HU ? "hu" : "en");
+#endif
 
   // Feed one space-separated word at a time; addWord handles NFC/CJK/RTL/focus splitting
   const char* text = I18N.get(StrId::STR_FONT_PREVIEW_TEXT);
@@ -74,18 +85,19 @@ int renderPreview(const GfxRenderer& renderer, PreviewLayout& layout, int previe
   const bool compact = maxLines > 0;
   const int labelH = compact ? std::max(renderer.getTextHeight(UI_10_FONT_ID), renderer.getLineHeight(UI_10_FONT_ID))
                              : renderer.getTextHeight(UI_10_FONT_ID);
-  const int topPadding = compact ? previewPadding / 2 : previewPadding;
-  const int bottomPadding = compact ? 0 : previewPadding;
+  const int topPadding = compact ? 0 : previewPadding;
+  const int bottomPadding = compact ? 18 : previewPadding;
   const int labelReserved = labelH + labelGap + bottomPadding;
   const int labelY = top + height - bottomPadding - labelH;
+  const int captionX = compact ? left + SETTINGS.screenMargin : left;
   if (!compact) renderer.drawText(UI_10_FONT_ID, left, labelY, caption);
 
   // The compact caption follows the last rendered line, not the pane bottom.
   const auto finish = [&](int textBottom) {
     if (!compact) return height;
     const int captionY = std::max(top, std::min(labelY, textBottom + labelGap));
-    renderer.drawText(UI_10_FONT_ID, left, captionY, caption);
-    return std::clamp(captionY + labelH - top, 0, height);
+    renderer.drawText(UI_10_FONT_ID, captionX, captionY, caption);
+    return std::clamp(captionY + labelH + bottomPadding - top, 0, height);
   };
 
   const int fontId = SETTINGS.getReaderFontId();
@@ -122,7 +134,7 @@ int renderPreview(const GfxRenderer& renderer, PreviewLayout& layout, int previe
                        .opticalMarginPixels = static_cast<uint16_t>(SETTINGS.opticalMargin ? SETTINGS.screenMargin : 0),
                        .optimizeLetterSpacing = SETTINGS.useLetterSpacingOptimization(),
                        .focusReading = SETTINGS.focusReadingEnabled != 0,
-                       .hyphenation = SETTINGS.hyphenationEnabled != 0};
+                       .hyphenation = previewHyphenationEnabled()};
   if (key != layout.key) {
     if (auto* fcm = renderer.getFontCacheManager()) {
       fcm->prewarmCache(fontId, I18N.get(StrId::STR_FONT_PREVIEW_TEXT), SETTINGS.focusReadingEnabled ? 0x03 : 0x01);

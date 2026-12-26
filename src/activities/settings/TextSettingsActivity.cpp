@@ -92,6 +92,9 @@ void TextSettingsActivity::onEnter() {
   const Rect safeArea = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   const int safeBottom = safeArea.y + safeArea.height;
   afterHeader = safeArea.y + metrics_.topPadding + metrics_.headerHeight + metrics_.verticalSpacing;
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  afterHeader -= metrics_.verticalSpacing;
+#endif
   const int usableHeight = safeBottom - afterHeader - metrics_.verticalSpacing;
   previewHeight = usableHeight * metrics_.previewHeightPercent / 100;
 
@@ -302,9 +305,8 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
   props.labelText.maxLines = 2;
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
   // Keep the ten-row layout and style tabs equally spaced below the preview.
-  // Leave the size tab at its existing row height.
   if (tab_ == Tab::Layout || tab_ == Tab::Style || tab_ == Tab::Size) {
-    props.rowHeight = 38;
+    props.rowHeight = 39;
     props.rowGap = 0;
   }
 #endif
@@ -345,7 +347,11 @@ void TextSettingsActivity::drawChrome() {
                              ? sizes_[currentSizeIndex_].name.c_str()
                              : "";
   char labelBuf[128];
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  snprintf(labelBuf, sizeof(labelBuf), "\"%s, %s\"", familyName, sizeName);
+#else
   snprintf(labelBuf, sizeof(labelBuf), "%s \"%s, %s\"", tr(STR_PREVIEW), familyName, sizeName);
+#endif
   const Rect safeArea = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   int previewLimit = previewHeight;
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
@@ -362,7 +368,7 @@ void TextSettingsActivity::drawChrome() {
   renderer.setClipRect(clipLeft, clipTop, std::max(0, clipRight - clipLeft), std::max(0, clipBottom - clipTop));
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
   previewHeight = textsettings::renderPreview(renderer, previewLayout_, metrics_.previewPadding,
-                                              metrics_.verticalSpacing / 2, previewBounds, labelBuf, 3);
+                                              18, previewBounds, labelBuf, 3);
 #else
   textsettings::renderPreview(renderer, previewLayout_, metrics_.previewPadding, metrics_.verticalSpacing,
                               previewBounds, labelBuf);

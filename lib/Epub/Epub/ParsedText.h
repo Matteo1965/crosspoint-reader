@@ -96,6 +96,9 @@ class ParsedText {
   uint8_t paragraphIndentSpaces;
   bool fixedDialogueSpacing;
   bool hyphenationEnabled;
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  const char* hyphenationLanguageOverride = nullptr;  // borrowed static locale for the settings preview
+#endif
   bool softHyphenEnabled;
   bool focusReadingEnabled;
   bool isNaturalAlign;
@@ -187,6 +190,9 @@ class ParsedText {
   void setBlockStyle(const BlockStyle& blockStyle) { this->blockStyle = blockStyle; }
   void setHyphenationEnabled(const bool enabled) { hyphenationEnabled = enabled; }
   bool isHyphenationEnabled() const { return hyphenationEnabled; }
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  void setHyphenationLanguageOverride(const char* language) { hyphenationLanguageOverride = language; }
+#endif
   BlockStyle& getBlockStyle() { return blockStyle; }
   size_t size() const { return words.size(); }
   bool isEmpty() const { return words.empty(); }

@@ -181,8 +181,9 @@ The Style tab contains letter-spacing optimization and its threshold, together
 with font weight and publisher fonts on supported builds. The Layout tab
 keeps the spacing, alignment and margin controls, with Heading size immediately
 before Heading spacing. On Metalio Plus, Layout and Style each have ten rows
-with the same 38-pixel logical row height. The live font preview shows up to
-three sample lines, with its caption immediately below the rendered text.
+with the same 39-pixel logical row height. The live font preview shows up to
+three sample lines, always using hyphenation for the interface language. Its
+font name and size align with the sample text, without a Preview prefix.
 Existing values are unchanged.
 
 The heading size selector applies to HTML h1–h6 in all three CSS modes:
@@ -198,7 +199,7 @@ include the source path hash to prevent a styling-mode switch selecting the wron
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-091` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-092` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open Audio from Home
 or select a track in the file browser. Playback initially uses the built-in speaker. The player displays elapsed
