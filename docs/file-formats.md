@@ -90,6 +90,14 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Hungarian Edition version 100
+
+Adds a `headingSpacingBeforePercent` byte before `headingSpacingPercent`
+(zero by default or with full embedded CSS). The pagination rules now avoid
+isolated paragraph lines and keep headings with the following text where
+possible. Completed and partial section caches rebuild; the layout signature
+version also changes. Book metadata and saved reading positions are retained.
+
 ### Hungarian Edition version 99
 
 Adds a `headingSizePercent` byte following `headingSpacingPercent` (0 original)

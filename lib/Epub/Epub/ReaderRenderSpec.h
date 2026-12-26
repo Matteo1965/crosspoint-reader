@@ -18,6 +18,7 @@ struct ReaderRenderSpec {
   int fontId = 0;
   float lineCompression = 1.0f;  // Multiplier of font size in pixels, independent of advanceY.
   uint8_t extraParagraphSpacing = 255;
+  uint8_t headingSpacingBeforePercent = 0;
   uint8_t headingSpacingPercent = 0;
   uint8_t headingSizePercent = 0;
   bool fixedDialogueSpacing = false;
@@ -50,7 +51,7 @@ inline uint32_t readerRenderSpecSignature(const ReaderRenderSpec& spec) {
     signature *= 16777619U;
   };
   // Bump when the same spec values lay out differently, so old clipping word ranges stop matching.
-  constexpr uint32_t LAYOUT_SIGNATURE_VERSION = 5;
+  constexpr uint32_t LAYOUT_SIGNATURE_VERSION = 6;
   mix(LAYOUT_SIGNATURE_VERSION);
   mix(static_cast<uint32_t>(spec.fontId));
   mix(static_cast<uint32_t>(spec.lineCompression * 1000.0f));
@@ -70,7 +71,10 @@ inline uint32_t readerRenderSpecSignature(const ReaderRenderSpec& spec) {
   mix(spec.softHyphenEnabled);
   mix(spec.embeddedStyle);
   // Preserve the signature of unchanged embedded-style layouts.
-  if (!spec.embeddedStyle) mix(spec.headingSpacingPercent);
+  if (!spec.embeddedStyle) {
+    mix(spec.headingSpacingBeforePercent);
+    mix(spec.headingSpacingPercent);
+  }
   mix(spec.imageRendering);
   mix(spec.focusReadingEnabled);
   mix(static_cast<uint8_t>(spec.publisherFonts));

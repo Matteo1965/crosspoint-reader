@@ -36,6 +36,7 @@ class TextSettingsActivity final : public UiTabListActivity {
     OpticalMargin,
     ParaSpacing,
     HeadingSize,
+    HeadingSpacingBefore,
     HeadingSpacing,
     ParaIndentation,
     FixedDialogue,

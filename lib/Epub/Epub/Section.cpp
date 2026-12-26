@@ -112,7 +112,8 @@ namespace {
 // v97: combined fixed leading dialogue/list gaps (HU-METALIO-PLUS-059).
 // v98: independent heading spacing when embedded styling is disabled.
 // v99: custom heading size and selective publisher CSS.
-constexpr uint8_t SECTION_FILE_VERSION = 99;
+// v100: heading spacing before and improved page-break carry.
+constexpr uint8_t SECTION_FILE_VERSION = 100;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
@@ -130,7 +131,7 @@ constexpr uint8_t SECTION_FILE_INCOMPLETE_VERSION = 0;
 // only fails (noisily, via the block-decode error path) when a page is loaded.
 // Derived so the pairing can't be forgotten: 0xFE for v28, 0xFD for v29, ...
 constexpr uint8_t SECTION_FILE_PARTIAL_VERSION = 0xFE - (SECTION_FILE_VERSION - 28);
-constexpr uint32_t HEADER_SIZE = sizeof(uint8_t) + sizeof(int) + sizeof(float) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(bool) + sizeof(uint8_t) + sizeof(bool) +
+constexpr uint32_t HEADER_SIZE = sizeof(uint8_t) + sizeof(uint8_t) + sizeof(int) + sizeof(float) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(bool) + sizeof(uint8_t) + sizeof(bool) +
                                  sizeof(uint16_t) + sizeof(uint16_t) + sizeof(uint16_t) + sizeof(bool) + sizeof(bool) +
                                  sizeof(uint8_t) + sizeof(bool) + sizeof(uint32_t) + sizeof(uint32_t) +
                                  sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(int8_t) +
@@ -185,7 +186,7 @@ void Section::writeSectionFileHeader(const ReaderRenderSpec& spec) {
     return;
   }
   static_assert(HEADER_SIZE == sizeof(SECTION_FILE_VERSION) + sizeof(spec.fontId) + sizeof(spec.lineCompression) +
-                                   sizeof(spec.extraParagraphSpacing) + sizeof(spec.headingSpacingPercent) + sizeof(spec.headingSizePercent) + sizeof(spec.fixedDialogueSpacing) + sizeof(spec.paragraphIndentSpaces) +
+                                   sizeof(spec.extraParagraphSpacing) + sizeof(spec.headingSpacingBeforePercent) + sizeof(spec.headingSpacingPercent) + sizeof(spec.headingSizePercent) + sizeof(spec.fixedDialogueSpacing) + sizeof(spec.paragraphIndentSpaces) +
                                    sizeof(spec.paragraphAlignment) + sizeof(spec.viewportWidth) +
                                    sizeof(spec.viewportHeight) + sizeof(pageCount) + sizeof(spec.hyphenationEnabled) +
                                     sizeof(spec.hungarianMinPrefix) + sizeof(spec.hungarianMinSuffix) +
@@ -201,6 +202,7 @@ void Section::writeSectionFileHeader(const ReaderRenderSpec& spec) {
   serialization::writePod(file, spec.fontId);
   serialization::writePod(file, spec.lineCompression);
   serialization::writePod(file, spec.extraParagraphSpacing);
+  serialization::writePod(file, spec.headingSpacingBeforePercent);
   serialization::writePod(file, spec.headingSpacingPercent);
   serialization::writePod(file, spec.headingSizePercent);
   serialization::writePod(file, spec.fixedDialogueSpacing);
@@ -256,6 +258,7 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
     uint16_t fileViewportWidth, fileViewportHeight;
     float fileLineCompression;
     uint8_t fileExtraParagraphSpacing;
+    uint8_t fileHeadingSpacingBeforePercent;
     uint8_t fileHeadingSpacingPercent;
     uint8_t fileHeadingSizePercent;
     bool fileFixedDialogueSpacing;
@@ -278,6 +281,7 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
     serialization::readPod(file, fileFontId);
     serialization::readPod(file, fileLineCompression);
     serialization::readPod(file, fileExtraParagraphSpacing);
+    serialization::readPod(file, fileHeadingSpacingBeforePercent);
     serialization::readPod(file, fileHeadingSpacingPercent);
     serialization::readPod(file, fileHeadingSizePercent);
     serialization::readPod(file, fileFixedDialogueSpacing);
@@ -301,7 +305,8 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
     serialization::readPod(file, filePublisherFonts);
 
     if (spec.fontId != fileFontId || spec.lineCompression != fileLineCompression ||
-        spec.extraParagraphSpacing != fileExtraParagraphSpacing || spec.headingSpacingPercent != fileHeadingSpacingPercent ||
+        spec.extraParagraphSpacing != fileExtraParagraphSpacing ||
+        spec.headingSpacingBeforePercent != fileHeadingSpacingBeforePercent || spec.headingSpacingPercent != fileHeadingSpacingPercent ||
         spec.headingSizePercent != fileHeadingSizePercent ||
         spec.fixedDialogueSpacing != fileFixedDialogueSpacing ||
         spec.paragraphIndentSpaces != fileParagraphIndentSpaces || spec.paragraphAlignment != fileParagraphAlignment ||
@@ -570,6 +575,7 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
   ctx->parser->setTextSpacing(spec.characterSpacing, spec.wordSpacingPercent, spec.opticalMarginPixels, spec.optimizeLetterSpacing,
                                spec.letterSpacingOptimizationThreshold);
   ctx->parser->setParagraphIndentSpaces(spec.paragraphIndentSpaces);
+  ctx->parser->setHeadingSpacingBeforePercent(spec.headingSpacingBeforePercent);
   ctx->parser->setHeadingSpacingPercent(spec.headingSpacingPercent);
   ctx->parser->setHeadingSizePercent(spec.headingSizePercent);
   ctx->parser->setSelectiveStyle(spec.selectiveStyle);
@@ -625,8 +631,8 @@ bool Section::hasHtmlCache() const {
 
 std::optional<uint16_t> Section::findAnchorDuringBuild(const std::string& anchor) const {
   if (!build_ || !build_->parser) return std::nullopt;
-  for (const auto& [key, page] : build_->parser->getAnchors()) {
-    if (key == anchor) return page;
+  for (const auto& entry : build_->parser->getAnchors()) {
+    if (entry.id == anchor) return entry.page;
   }
   return std::nullopt;
 }
@@ -679,8 +685,8 @@ int Section::getTocIndexForPage(const int page) const {
   };
   const auto resolveBatch = [&]() {
     if (build_ && build_->parser) {
-      for (const auto& [anchor, anchorPage] : build_->parser->getAnchors()) {
-        considerAnchor(anchor, anchorPage, false);
+      for (const auto& entry : build_->parser->getAnchors()) {
+        considerAnchor(entry.id, entry.page, false);
       }
     }
     if (anchorReader && anchorReader->seek(anchorStart)) {
@@ -783,14 +789,14 @@ bool Section::commitBuildFile(const uint8_t version, const uint32_t bytesConsume
   const uint32_t anchorMapOffset = file.position();
   const auto& anchors = build_->parser->getAnchors();
   uint16_t anchorCount = 0;
-  for (const auto& [anchor, page] : anchors) {
-    if (!asPartial || page < builtPageCount_) anchorCount++;
+  for (const auto& entry : anchors) {
+    if (!asPartial || entry.page < builtPageCount_) anchorCount++;
   }
   serialization::writePod(file, anchorCount);
-  for (const auto& [anchor, page] : anchors) {
-    if (asPartial && page >= builtPageCount_) continue;
-    serialization::writeString(file, anchor);
-    serialization::writePod(file, page);
+  for (const auto& entry : anchors) {
+    if (asPartial && entry.page >= builtPageCount_) continue;
+    serialization::writeString(file, entry.id);
+    serialization::writePod(file, entry.page);
   }
 
   const uint32_t paragraphLutOffset = file.position();

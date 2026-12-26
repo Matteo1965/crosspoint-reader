@@ -20,6 +20,7 @@
 
 #include "Epub.h"
 #include "Epub/HeadingSpacing.h"
+#include "Epub/PageBreakRules.h"
 #include "Epub/css/SelectiveStyle.h"
 #include "Epub/Page.h"
 #include "Epub/VisibleTextUtils.h"
@@ -472,24 +473,43 @@ void ChapterHtmlSlimParser::flushPendingAnchor() {
   }
 
   // Record deferred anchor after previous block is flushed (and any TOC page break)
-  anchorData.push_back({std::move(pendingAnchorId), static_cast<uint16_t>(completedPageCount)});
+  recordPendingAnchor();
+}
+
+void ChapterHtmlSlimParser::recordPendingAnchor(const bool previousElement) {
+  if (pendingAnchorId.empty()) return;
+  const size_t elementCount = currentPage ? currentPage->elements.size() : 0;
+  anchorData.push_back({std::move(pendingAnchorId), static_cast<uint16_t>(completedPageCount),
+                        previousElement && elementCount > 0 ? elementCount - 1 : elementCount});
   pendingAnchorId.clear();
 }
 
 void ChapterHtmlSlimParser::emitCurrentPage() {
+  emitCurrentPage(xpathParagraphIndex, xpathListItemIndex);
+}
+
+void ChapterHtmlSlimParser::emitCurrentPage(const uint16_t paragraphIndex, const uint16_t listItemIndex) {
   // Open boxes are sliced at the page break and continue on the next page.
   for (BoxScope& box : boxScopes) {
     emitBoxSegment(box, false);
     if (box.top >= 0) box.continued = true;
     box.top = box.bottom = -1;
   }
-  completePageFn(std::move(currentPage), xpathParagraphIndex, xpathListItemIndex, currentPageVisibleOffset);
+  completePageFn(std::move(currentPage), paragraphIndex, listItemIndex, currentPageVisibleOffset);
   recentLineCount = 0;
+  hasBeforeRecentLines = false;
   keepWithNextLines = 0;
   paragraphLinesOnPage = 0;
 }
 
 void ChapterHtmlSlimParser::noteContent(const int top, const int bottom) {
+  if (currentPage && !currentPage->elements.empty() &&
+      currentPage->elements.back()->getTag() != TAG_PageLine) {
+    // A non-text element ends the contiguous trailing-line history.
+    beforeRecentLines = {visibleTextOffset, xpathParagraphIndex, xpathListItemIndex};
+    hasBeforeRecentLines = true;
+    recentLineCount = 0;
+  }
   for (BoxScope& box : boxScopes) {
     if (box.top < 0) box.top = static_cast<int16_t>(top);
     box.bottom = static_cast<int16_t>(std::max<int>(box.bottom, bottom));
@@ -688,6 +708,14 @@ void ChapterHtmlSlimParser::layoutCurrentBlock(const bool includeLastLine) {
     const auto& style = currentTextBlock->getBlockStyle();
     if (style.marginTop > 0) currentPageNextY += style.marginTop;
     if (style.paddingTop > 0) currentPageNextY += style.paddingTop;
+    if (!embeddedStyle && style.keepWithNext && !headingBeforeApplied) {
+      // Only a heading that actually emits a line gets the custom gap.
+      headingBeforeApplied = true;
+      if (currentPage && !currentPage->elements.empty()) {
+        const int bodyLineHeight = renderer.getLineHeight(fontId, lineCompression);
+        currentPageNextY += headingSpacing::topGap(bodyLineHeight, false, headingSpacingBeforePercent);
+      }
+    }
     topSpacingApplied = true;
   };
   const auto emitLine = [this, &applyTopSpacing](std::unique_ptr<TextBlock> textBlock, const uint32_t offset) {
@@ -751,8 +779,13 @@ void ChapterHtmlSlimParser::layoutDropCapLines(
     currentPageVisibleOffsetSet = false;
   }
   if (!currentPage->elements.empty() && currentPageNextY + contentHeight > viewportHeight) {
-    breakPageCarryingLines(keepWithNextCarry(), 0, visibleTextOffset);
-    if (stopRequested) return;
+    size_t carry = keepWithNextCarry();
+    if (carry > 0) {
+      const auto& elements = currentPage->elements;
+      if (currentPageNextY - elements[elements.size() - carry]->yPos + contentHeight > viewportHeight) carry = 0;
+    }
+    breakPageCarryingLines(carry, 0, visibleTextOffset);
+    if (stopRequested || layoutOom) return;
   }
   BlockStyle& blockStyle = currentTextBlock->getBlockStyle();
   const int top = currentPageNextY;
@@ -1037,8 +1070,7 @@ void ChapterHtmlSlimParser::emitHorizontalRule(const BlockStyle& blockStyle) {
   currentPageNextY = static_cast<int16_t>(currentPageNextY + ruleThickness + bottomSpacing);
 
   if (!pendingAnchorId.empty()) {
-    anchorData.push_back({std::move(pendingAnchorId), static_cast<uint16_t>(completedPageCount)});
-    pendingAnchorId.clear();
+    recordPendingAnchor(true);
   }
 }
 
@@ -2274,6 +2306,7 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
         self->blockStyleStack.back().getCombinedBlockStyle(headerBlockStyle, BlockStyle::CombineAxis::Horizontal);
     self->pushBlockStyle(accumulated);
     self->startNewTextBlock(accumulated.withoutBottom());
+    self->headingBeforeApplied = false;
     self->pushBlockTextStyleEntry(cssStyle);
     self->armFirstLetterDropCap(name, classAttr, idAttr);
     self->boldUntilDepth = std::min(self->boldUntilDepth, self->depth);
@@ -3217,8 +3250,7 @@ bool ChapterHtmlSlimParser::finishParse() {
       return false;
     }
     if (!pendingAnchorId.empty()) {
-      anchorData.push_back({std::move(pendingAnchorId), static_cast<uint16_t>(completedPageCount)});
-      pendingAnchorId.clear();
+      recordPendingAnchor();
     }
     setCurrentPageVisibleOffset(visibleTextOffset);
     emitCurrentPage();
@@ -3288,16 +3320,21 @@ int ChapterHtmlSlimParser::prepareBlockFont(ParsedText& text, const float scale)
   return layoutFontId;
 }
 
-size_t ChapterHtmlSlimParser::linesToCarry(size_t& paragraphLines) const {
+size_t ChapterHtmlSlimParser::linesToCarry(size_t& paragraphLines, const int nextContentHeight) const {
   paragraphLines = 0;
-  // Hungarian Edition: allow ordinary paragraphs to fill the page.
-  // A heading moves too when none of what follows it would stay on this page.
-  size_t carry = paragraphLines;
-  if (keepWithNextLines > 0 && paragraphLines == paragraphLinesOnPage) carry += keepWithNextLines;
-  if (canCarry(carry)) return carry;
-  if (canCarry(paragraphLines)) return paragraphLines;
-  paragraphLines = 0;
-  return 0;
+  const bool protectParagraph = layoutParagraph && !layoutParagraphHasDropCap && tableDepth == 0;
+  const bool incomingHeading = layoutParagraph && layoutParagraph->getBlockStyle().keepWithNext;
+  const int remaining = layoutParagraph ? layoutParagraph->linesAfterCurrentLine() : -1;
+  const auto plan = pageBreakRules::choose(paragraphLinesOnPage, remaining, keepWithNextLines,
+                                          incomingHeading, protectParagraph);
+  if (!canCarry(plan.lines)) return 0;
+  if (plan.lines > 0) {
+    const auto& elements = currentPage->elements;
+    const int carriedHeight = currentPageNextY - elements[elements.size() - plan.lines]->yPos;
+    if (carriedHeight + nextContentHeight > viewportHeight) return 0;
+  }
+  paragraphLines = plan.paragraphLines;
+  return plan.lines;
 }
 
 size_t ChapterHtmlSlimParser::keepWithNextCarry() const { return canCarry(keepWithNextLines) ? keepWithNextLines : 0; }
@@ -3305,7 +3342,7 @@ size_t ChapterHtmlSlimParser::keepWithNextCarry() const { return canCarry(keepWi
 // Only the page's trailing text lines move, and never everything on the page.
 bool ChapterHtmlSlimParser::canCarry(const size_t carry) const {
   if (carry == 0) return true;
-  if (!currentPage || carry > recentLineCount || carry > MAX_CARRIED_LINES) return false;
+  if (!currentPage || !boxScopes.empty() || carry > recentLineCount || carry > MAX_CARRIED_LINES) return false;
   const auto& elements = currentPage->elements;
   if (elements.size() <= carry) return false;
   for (size_t i = 0; i < carry; ++i) {
@@ -3325,14 +3362,14 @@ void ChapterHtmlSlimParser::breakPageCarryingLines(const size_t carry, const siz
     return;
   }
   std::unique_ptr<PageElement> carried[MAX_CARRIED_LINES];
-  uint32_t carriedOffsets[MAX_CARRIED_LINES] = {};
+  LinePosition carriedPositions[MAX_CARRIED_LINES] = {};
   std::vector<PageLink> carriedLinks;
   int16_t carriedTop = 0;
   const int16_t carriedBottom = currentPageNextY;
   for (size_t i = 0; i < carry; ++i) {
     carried[carry - 1 - i] = std::move(currentPage->elements.back());
     currentPage->elements.pop_back();
-    carriedOffsets[carry - 1 - i] = recentLineOffsets[recentLineCount - 1 - i];
+    carriedPositions[carry - 1 - i] = recentLinePositions[recentLineCount - 1 - i];
   }
   if (carry > 0) {
     carriedTop = carried[0]->yPos;
@@ -3361,8 +3398,25 @@ void ChapterHtmlSlimParser::breakPageCarryingLines(const size_t carry, const siz
     }
   }
 
+  // Remap the current page's trailing fragment anchors with the moved content.
+  const size_t keptElements = currentPage->elements.size();
+  for (auto it = anchorData.rbegin(); it != anchorData.rend() && it->page == completedPageCount; ++it) {
+    if (it->elementIndex >= keptElements) {
+      it->page = static_cast<uint16_t>(completedPageCount + 1);
+      it->elementIndex -= keptElements;
+    }
+  }
+
+  // The old page's paragraph/list LUT should follow its retained text, not the
+  // parser counters for the paragraph that has just been moved.
+  const LinePosition* lastKept = nullptr;
+  if (carry > 0) {
+    if (recentLineCount > carry) lastKept = &recentLinePositions[recentLineCount - carry - 1];
+    else if (hasBeforeRecentLines) lastKept = &beforeRecentLines;
+  }
   setCurrentPageVisibleOffset(visibleOffset);
-  emitCurrentPage();
+  if (lastKept) emitCurrentPage(lastKept->paragraphIndex, lastKept->listItemIndex);
+  else emitCurrentPage();
   completedPageCount++;
   if (stopRequested) return;
   currentPage = std::move(nextPage);
@@ -3371,9 +3425,9 @@ void ChapterHtmlSlimParser::breakPageCarryingLines(const size_t carry, const siz
 
   for (size_t i = 0; i < carry; ++i) {
     carried[i]->yPos = static_cast<int16_t>(carried[i]->yPos - carriedTop);
-    setCurrentPageVisibleOffset(carriedOffsets[i]);
+    setCurrentPageVisibleOffset(carriedPositions[i].visibleOffset);
     currentPage->elements.push_back(std::move(carried[i]));
-    recentLineOffsets[recentLineCount++] = carriedOffsets[i];
+    recordRecentLine(carriedPositions[i]);
   }
   if (carry > 0) {
     currentPageNextY = static_cast<int16_t>(carriedBottom - carriedTop);
@@ -3383,10 +3437,22 @@ void ChapterHtmlSlimParser::breakPageCarryingLines(const size_t carry, const siz
     currentPage->addLink(link.href, link.x, static_cast<int16_t>(link.y - carriedTop), link.width, link.height);
   }
   paragraphLinesOnPage = static_cast<uint8_t>(paragraphLines);
+  keepWithNextLines = static_cast<uint8_t>(carry - paragraphLines);
+}
+
+void ChapterHtmlSlimParser::recordRecentLine(const LinePosition position) {
+  if (recentLineCount == MAX_CARRIED_LINES) {
+    beforeRecentLines = recentLinePositions[0];
+    hasBeforeRecentLines = true;
+    memmove(recentLinePositions, recentLinePositions + 1,
+            sizeof(recentLinePositions[0]) * (MAX_CARRIED_LINES - 1));
+    recentLineCount--;
+  }
+  recentLinePositions[recentLineCount++] = position;
 }
 
 void ChapterHtmlSlimParser::addLineToPage(std::unique_ptr<TextBlock> line, const uint32_t visibleOffset) {
-  if (stopRequested) return;
+  if (stopRequested || layoutOom) return;
   const int lineFontId = line->blockFontId(fontId);
   const int rubyShift = line->getRubyShift(renderer.getFontAscenderSize(lineFontId));
   const int spacedHeight = renderer.getLineHeight(lineFontId, lineCompression);
@@ -3403,18 +3469,15 @@ void ChapterHtmlSlimParser::addLineToPage(std::unique_ptr<TextBlock> line, const
   }
 
   if (currentPageNextY + contentHeight > viewportHeight) {
-    size_t paragraphLines = 0;
-    size_t carry = linesToCarry(paragraphLines);
-    // A tall heading plus its configured gap may not fit with the next line.
-    if (carry > 0 && (headingSizePercent != 0 || (!embeddedStyle && headingSpacingPercent > 0))) {
-      const auto& elements = currentPage->elements;
-      if (currentPageNextY - elements[elements.size() - carry]->yPos + contentHeight > viewportHeight) {
-        carry = 0;
-        paragraphLines = 0;
-      }
+    if (currentPage->elements.empty()) {
+      // An oversized first line must not emit a blank page.
+      currentPageNextY = 0;
+    } else {
+      size_t paragraphLines = 0;
+      const size_t carry = linesToCarry(paragraphLines, contentHeight);
+      breakPageCarryingLines(carry, paragraphLines, visibleOffset);
+      if (stopRequested || layoutOom) return;
     }
-    breakPageCarryingLines(carry, paragraphLines, visibleOffset);
-    if (stopRequested) return;
   }
   setCurrentPageVisibleOffset(visibleOffset);
 
@@ -3445,11 +3508,7 @@ void ChapterHtmlSlimParser::addLineToPage(std::unique_ptr<TextBlock> line, const
   noteContent(currentPageNextY, currentPageNextY + contentHeight);
   currentPageNextY += lineHeight;
   if (layoutParagraph && paragraphLinesOnPage < UINT8_MAX) paragraphLinesOnPage++;
-  if (recentLineCount == MAX_CARRIED_LINES) {
-    memmove(recentLineOffsets, recentLineOffsets + 1, sizeof(recentLineOffsets[0]) * (MAX_CARRIED_LINES - 1));
-    recentLineCount--;
-  }
-  recentLineOffsets[recentLineCount++] = visibleOffset;
+  recordRecentLine({visibleOffset, xpathParagraphIndex, xpathListItemIndex});
 }
 
 void ChapterHtmlSlimParser::makePages(const bool includeLastLine, const bool paragraphEnd) {
@@ -3484,7 +3543,7 @@ void ChapterHtmlSlimParser::makePages(const bool includeLastLine, const bool par
     // A heading's lines on this page wait to move with what follows it.
     keepWithNextLines =
         blockStyle.keepWithNext
-            ? static_cast<uint8_t>(std::min<size_t>(MAX_CARRIED_LINES, keepWithNextLines + paragraphLinesOnPage))
+            ? static_cast<uint8_t>(std::min<size_t>(MAX_CARRIED_LINES + 1, keepWithNextLines + paragraphLinesOnPage))
             : 0;
     paragraphLinesOnPage = 0;
     layoutParagraphHasDropCap = false;

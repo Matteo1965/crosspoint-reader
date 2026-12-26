@@ -56,9 +56,11 @@ class ChapterHtmlSlimParser {
   int fontId;
   float lineCompression;
   uint8_t extraParagraphSpacing;
+  uint8_t headingSpacingBeforePercent = 0;
   uint8_t headingSpacingPercent = 0;
   uint8_t headingSizePercent = 0;
   bool headingTextFlushedByBreak = false;
+  bool headingBeforeApplied = false;
   bool fixedDialogueSpacing = false;
   uint8_t paragraphIndentSpaces = 2;
   int8_t characterSpacing = 0;
@@ -165,9 +167,17 @@ class ChapterHtmlSlimParser {
   bool layoutParagraphHasDropCap = false;
   uint8_t paragraphLinesOnPage = 0;
   uint8_t keepWithNextLines = 0;                       // trailing heading lines on this page
-  uint32_t recentLineOffsets[MAX_CARRIED_LINES] = {};  // visible offsets of this page's last lines, newest last
+  struct LinePosition {
+    uint32_t visibleOffset = 0;
+    uint16_t paragraphIndex = 0;
+    uint16_t listItemIndex = 0;
+  };
+  LinePosition recentLinePositions[MAX_CARRIED_LINES] = {};
+  LinePosition beforeRecentLines = {};
+  bool hasBeforeRecentLines = false;
   uint8_t recentLineCount = 0;
-  size_t linesToCarry(size_t& paragraphLines) const;
+  void recordRecentLine(LinePosition position);
+  size_t linesToCarry(size_t& paragraphLines, int nextContentHeight) const;
   size_t keepWithNextCarry() const;
   bool canCarry(size_t carry) const;
   void breakPageCarryingLines(size_t carry, size_t paragraphLines, uint32_t visibleOffset);
@@ -223,7 +233,13 @@ class ChapterHtmlSlimParser {
   // small chunks, so a long chapter never needs one large free block (a vector doubling past 512
   // anchors needs ~28 KB contiguous, and a failed allocation aborts).
   int completedPageCount = 0;
-  std::deque<std::pair<std::string, uint16_t>> anchorData;
+  struct AnchorEntry {
+    std::string id;
+    uint16_t page;
+    size_t elementIndex;  // layout-only position for the current page's carry
+  };
+  std::deque<AnchorEntry> anchorData;
+  void recordPendingAnchor(bool previousElement = false);
   std::string pendingAnchorId;          // deferred until after previous text block is flushed
   std::vector<std::string> tocAnchors;  // the list of anchors that are TOC chapter boundaries
   uint16_t xpathParagraphIndex = 0;
@@ -269,6 +285,7 @@ class ChapterHtmlSlimParser {
   void flushPendingAnchor();
   void completeCurrentPage();
   void emitCurrentPage();
+  void emitCurrentPage(uint16_t paragraphIndex, uint16_t listItemIndex);
   void noteContent(int top, int bottom);
   int lastLineGlyphBottom() const;
   void openBoxScope(BlockStyle& ownStyle, const CssStyle& cssStyle);
@@ -356,6 +373,7 @@ class ChapterHtmlSlimParser {
   }
   void setFixedDialogueSpacing(bool enabled) { fixedDialogueSpacing = enabled; }
   void setParagraphIndentSpaces(const uint8_t spaces) { paragraphIndentSpaces = spaces; }
+  void setHeadingSpacingBeforePercent(uint8_t percent) { headingSpacingBeforePercent = percent; }
   void setHeadingSpacingPercent(uint8_t percent) { headingSpacingPercent = percent; }
   void setHeadingSizePercent(uint8_t percent) { headingSizePercent = percent; }
   void setSelectiveStyle(bool enabled) { partialStyle = enabled; }
@@ -378,7 +396,7 @@ class ChapterHtmlSlimParser {
   void requestStop();
 
   void addLineToPage(std::unique_ptr<TextBlock> line, uint32_t visibleOffset);
-  const std::deque<std::pair<std::string, uint16_t>>& getAnchors() const { return anchorData; }
+  const auto& getAnchors() const { return anchorData; }
 
   // Byte progress of the in-flight parse, used to estimate a still-building section's total page
   // count (a giant single-spine book never fully lays out, so its real count is unknown). Valid

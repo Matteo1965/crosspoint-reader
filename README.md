@@ -180,8 +180,14 @@ the section without deleting saved reading progress.
 The Style tab contains letter-spacing optimization and its threshold, together
 with font weight and publisher fonts on supported builds. The Layout tab
 keeps the spacing, alignment and margin controls, with Heading size immediately
-before Heading spacing. On Metalio Plus, Layout and Style each have ten rows
-with the same 39-pixel logical row height. The live font preview shows up to
+before the two spacing controls. Heading spacing before uses the same eight
+body-line percentages, defaults to off, and is suppressed at a fresh page
+top. Full embedded style keeps publisher spacing. On Metalio Plus, Layout has
+eleven rows and Style has ten, with the same 39-pixel logical row height.
+Page breaking tries to keep headings with the following text and avoid isolated
+first or last paragraph lines (two-line minimum when feasible). It uses the
+bounded existing carry mechanism; oversized blocks, explicit breaks, tables,
+drop caps and boxed content retain safe fallbacks. The live font preview shows up to
 three sample lines, always using hyphenation for the interface language. Its
 font name and size align with the sample text, without a Preview prefix.
 Existing values are unchanged.
@@ -193,13 +199,13 @@ round to available sizes. An explicit setting overrides CSS sizes inside heading
 The Partial embedded-style mode keeps emphasis, decoration, centering, direction,
 superscript/subscript, hidden text rules, lists and image dimensions, while
 discarding publisher body font sizes/families and box margins/padding.
-Heading spacing follows the user setting in Off and Partial; Full is unchanged.
+Heading spacing follows the user setting in Off and Partial; Full retains publisher spacing.
 The stored publisher font preference applies in Full only. The image cache keys
 include the source path hash to prevent a styling-mode switch selecting the wrong image.
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-092` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-093` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open Audio from Home
 or select a track in the file browser. Playback initially uses the built-in speaker. The player displays elapsed

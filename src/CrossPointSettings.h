@@ -296,6 +296,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Text rendering settings
   uint8_t extraParagraphSpacing = 1;
   uint8_t extraParagraphSpacingPercent = 100;
+  uint8_t headingSpacingBeforePercent = 0;
   uint8_t headingSpacingPercent = 100;
   uint8_t headingSizePercent = 0;  // 0 = original
   uint8_t fixedDialogueSpacing = 0;

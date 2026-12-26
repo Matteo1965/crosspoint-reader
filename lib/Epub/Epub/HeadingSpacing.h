@@ -13,6 +13,17 @@ constexpr uint8_t normalize(int percent) {
   return kDefaultPercent;
 }
 
+constexpr uint8_t normalizeBefore(int percent) {
+  for (const auto option : kOptions) {
+    if (percent == option) return option;
+  }
+  return 0;
+}
+
+constexpr int topGap(int lineHeight, bool embeddedStyle, uint8_t headingPercent) {
+  return embeddedStyle ? 0 : (lineHeight * normalizeBefore(headingPercent) + 50) / 100;
+}
+
 // The unscaled body font's line advance, including configured line spacing.
 constexpr int bottomGap(int lineHeight, bool heading, bool embeddedStyle, uint8_t headingPercent,
                         uint8_t paragraphPercent) {

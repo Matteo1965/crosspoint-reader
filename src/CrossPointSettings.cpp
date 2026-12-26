@@ -116,6 +116,7 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   // The displayed option list varies by board, so this setting uses a dynamic
   // display-index mapping and is skipped by the generic persistence loop.
   doc["extraParagraphSpacingPercent"] = extraParagraphSpacingPercent;
+  doc["headingSpacingBeforePercent"] = headingSpacingBeforePercent;
   doc["headingSpacingPercent"] = headingSpacingPercent;
   doc["headingSizePercent"] = headingSizePercent;
   doc["fixedDialogueSpacing"] = fixedDialogueSpacing;
@@ -223,6 +224,7 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
 
   extraParagraphSpacingPercent = doc["extraParagraphSpacingPercent"] | static_cast<uint8_t>(100);
   if (extraParagraphSpacingPercent > 100 || extraParagraphSpacingPercent % 25) extraParagraphSpacingPercent = 100;
+  headingSpacingBeforePercent = headingSpacing::normalizeBefore(doc["headingSpacingBeforePercent"] | 0);
   headingSpacingPercent = headingSpacing::normalize(doc["headingSpacingPercent"] | 100);
   headingSizePercent = readerStyle::normalizeHeadingSize(doc["headingSizePercent"] | 0);
   fixedDialogueSpacing = (doc["fixedDialogueSpacing"] | 0) ? 1 : 0;
@@ -404,6 +406,7 @@ ReaderRenderSpec CrossPointSettings::readerRenderSpec(const uint16_t viewportWid
   spec.embeddedStyle = embeddedStyle == readerStyle::Full;
   spec.selectiveStyle = embeddedStyle == readerStyle::Partial;
   spec.headingSizePercent = readerStyle::normalizeHeadingSize(headingSizePercent);
+  spec.headingSpacingBeforePercent = spec.embeddedStyle ? 0 : headingSpacing::normalizeBefore(headingSpacingBeforePercent);
   spec.headingSpacingPercent = spec.embeddedStyle ? 0 : headingSpacing::normalize(headingSpacingPercent);
   // Same layout as Display, so switching between them keeps the section cache.
   spec.imageRendering = imageRendering == IMAGES_DISPLAY_BW ? static_cast<uint8_t>(IMAGES_DISPLAY) : imageRendering;

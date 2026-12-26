@@ -30,7 +30,7 @@ constexpr StrId TAB_NAME_IDS[] = {StrId::STR_FONT, StrId::STR_SIZE, StrId::STR_L
 
 constexpr StrId LAYOUT_ROW_NAME_IDS[] = {
     StrId::STR_LINE_SPACING, StrId::STR_WORD_SPACING, StrId::STR_OPTICAL_MARGIN, StrId::STR_EXTRA_SPACING,
-    StrId::STR_HEADING_SIZE, StrId::STR_HEADING_SPACING, StrId::STR_PARAGRAPH_INDENTATION, StrId::STR_FIXED_DIALOGUE_SPACING,
+    StrId::STR_HEADING_SIZE, StrId::STR_HEADING_SPACING_BEFORE, StrId::STR_HEADING_SPACING, StrId::STR_PARAGRAPH_INDENTATION, StrId::STR_FIXED_DIALOGUE_SPACING,
     StrId::STR_ALIGNMENT, StrId::STR_SCREEN_MARGIN};
 constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_HYPHENATION_NO_PREVIEW, StrId::STR_HYPHENATION_NO_PREVIEW,
@@ -304,7 +304,7 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
   props.labelText = screen.theme().smallText;
   props.labelText.maxLines = 2;
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
-  // Keep the ten-row layout and style tabs equally spaced below the preview.
+  // Keep layout and style tabs equally spaced below the preview.
   if (tab_ == Tab::Layout || tab_ == Tab::Style || tab_ == Tab::Size) {
     props.rowHeight = 39;
     props.rowGap = 0;
@@ -490,6 +490,23 @@ void TextSettingsActivity::confirmLayoutRow(int row) {
       requestUpdate();
       break;
     }
+    case LayoutRow::HeadingSpacingBefore: {
+      std::vector<std::string> options;
+      options.reserve(std::size(headingSpacing::kOptions));
+      int selected = 0;
+      for (const auto percent : headingSpacing::kOptions) {
+        if (percent == SETTINGS.headingSpacingBeforePercent) selected = static_cast<int>(options.size());
+        options.emplace_back(percent == 0 ? tr(STR_STATE_OFF) : std::to_string(percent) + "%");
+      }
+      optionPopup_.show(StrId::STR_HEADING_SPACING_BEFORE_PICKER, options, selected, [](int idx) {
+        if (idx >= 0 && static_cast<size_t>(idx) < std::size(headingSpacing::kOptions)) {
+          SETTINGS.headingSpacingBeforePercent = headingSpacing::kOptions[idx];
+          SETTINGS.saveToFile();
+        }
+      });
+      requestUpdate();
+      break;
+    }
     case LayoutRow::HeadingSpacing: {
       std::vector<std::string> options;
       options.reserve(std::size(headingSpacing::kOptions));
@@ -580,6 +597,9 @@ std::string TextSettingsActivity::layoutValueText(int row) const {
     case LayoutRow::HeadingSize:
       return SETTINGS.headingSizePercent == 0 ? tr(STR_HEADING_SIZE_ORIGINAL)
                                               : std::to_string(SETTINGS.headingSizePercent) + "%";
+    case LayoutRow::HeadingSpacingBefore:
+      return SETTINGS.headingSpacingBeforePercent == 0 ? tr(STR_STATE_OFF)
+                                                       : std::to_string(SETTINGS.headingSpacingBeforePercent) + "%";
     case LayoutRow::HeadingSpacing:
       return SETTINGS.headingSpacingPercent == 0 ? tr(STR_STATE_OFF)
                                                  : std::to_string(SETTINGS.headingSpacingPercent) + "%";
