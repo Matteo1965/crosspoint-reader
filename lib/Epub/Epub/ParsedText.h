@@ -194,6 +194,7 @@ class ParsedText {
   void setHyphenationLanguageOverride(const char* language) { hyphenationLanguageOverride = language; }
 #endif
   BlockStyle& getBlockStyle() { return blockStyle; }
+  const BlockStyle& getBlockStyle() const { return blockStyle; }
   size_t size() const { return words.size(); }
   bool isEmpty() const { return words.empty(); }
   // True once any word was dropped because the text arena could not allocate.
