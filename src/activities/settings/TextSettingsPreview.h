@@ -41,7 +41,8 @@ struct PreviewLayout {
 
 // Draws the sample-text pane via the reader engine, reusing layout across redraws.
 // The caption is borrowed for this draw; only the sample layout is cached.
-void renderPreview(const GfxRenderer& renderer, PreviewLayout& layout, int previewPadding, int labelGap, Rect bounds,
-                   const char* caption);
+// Returns the occupied height; a positive maxLines enables a compact pane.
+int renderPreview(const GfxRenderer& renderer, PreviewLayout& layout, int previewPadding, int labelGap, Rect bounds,
+                  const char* caption, int maxLines = 0);
 
 }  // namespace textsettings

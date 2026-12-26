@@ -35,6 +35,7 @@ class TextSettingsActivity final : public UiTabListActivity {
     WordSpacing,
     OpticalMargin,
     ParaSpacing,
+    HeadingSize,
     HeadingSpacing,
     ParaIndentation,
     FixedDialogue,
@@ -48,7 +49,6 @@ class TextSettingsActivity final : public UiTabListActivity {
     HyphenationThreshold,
     SoftHyphen,
     EmbeddedStyle,
-    HeadingSize,
     AntiAliasing,
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
     InkWeight,

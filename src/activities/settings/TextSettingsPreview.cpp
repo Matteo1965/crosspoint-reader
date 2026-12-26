@@ -63,29 +63,41 @@ void relayout(PreviewLayout& layout, const GfxRenderer& renderer, int fontId, in
 
 }  // namespace
 
-void renderPreview(const GfxRenderer& renderer, PreviewLayout& layout, int previewPadding, int labelGap, Rect bounds,
-                   const char* caption) {
+int renderPreview(const GfxRenderer& renderer, PreviewLayout& layout, int previewPadding, int labelGap, Rect bounds,
+                  const char* caption, int maxLines) {
   const int top = bounds.y;
   const int height = bounds.height;
   const int left = bounds.x + previewPadding;
   const int width = bounds.width - (previewPadding * 2);
-  if (width <= 0 || height <= 0) return;
+  if (width <= 0 || height <= 0) return std::max(0, height);
 
-  const int labelH = renderer.getTextHeight(UI_10_FONT_ID);
-  const int labelReserved = labelH + labelGap + previewPadding;
+  const bool compact = maxLines > 0;
+  const int labelH = compact ? std::max(renderer.getTextHeight(UI_10_FONT_ID), renderer.getLineHeight(UI_10_FONT_ID))
+                             : renderer.getTextHeight(UI_10_FONT_ID);
+  const int topPadding = compact ? previewPadding / 2 : previewPadding;
+  const int bottomPadding = compact ? 0 : previewPadding;
+  const int labelReserved = labelH + labelGap + bottomPadding;
+  const int labelY = top + height - bottomPadding - labelH;
+  if (!compact) renderer.drawText(UI_10_FONT_ID, left, labelY, caption);
 
-  const int labelY = top + height - previewPadding - labelH;
-  renderer.drawText(UI_10_FONT_ID, left, labelY, caption);
+  // The compact caption follows the last rendered line, not the pane bottom.
+  const auto finish = [&](int textBottom) {
+    if (!compact) return height;
+    const int captionY = std::max(top, std::min(labelY, textBottom + labelGap));
+    renderer.drawText(UI_10_FONT_ID, left, captionY, caption);
+    return std::clamp(captionY + labelH - top, 0, height);
+  };
 
   const int fontId = SETTINGS.getReaderFontId();
-  if (fontId == 0) return;
+  if (fontId == 0) return finish(top);
 
-  const int lineH = renderer.getTextHeight(fontId);
-  if (lineH <= 0) return;
+  const int lineH = compact ? std::max(renderer.getTextHeight(fontId), renderer.getLineHeight(fontId))
+                            : renderer.getTextHeight(fontId);
+  if (lineH <= 0) return finish(top);
 
   const int textLeft = left + SETTINGS.screenMargin;
   const int textWidth = width - 2 * SETTINGS.screenMargin;
-  if (textWidth <= 0) return;
+  if (textWidth <= 0) return finish(top);
 
   const float compression = SETTINGS.getReaderLineCompression();
   const int lineAdvance = std::max(1, renderer.getLineHeight(fontId, compression));
@@ -120,16 +132,21 @@ void renderPreview(const GfxRenderer& renderer, PreviewLayout& layout, int previ
   }
 
   // Draw the sample twice so the paragraph gap is visible
-  int y = top + previewPadding;
+  int y = top + topPadding;
+  int textBottom = top;
+  int drawnLines = 0;
   const int textBottomLimit = top + height - labelReserved;
   for (int paragraph = 0; paragraph < 2; paragraph++) {
     for (const auto& line : layout.lines) {
-      if (y + lineH > textBottomLimit) return;
+      if ((compact && drawnLines >= maxLines) || y + lineH > textBottomLimit) return finish(textBottom);
       line->render(renderer, fontId, textLeft, y);
+      textBottom = y + lineH;
+      ++drawnLines;
       y += lineAdvance;
     }
     y += paragraphGap;
   }
+  return finish(textBottom);
 }
 
 }  // namespace textsettings

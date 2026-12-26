@@ -30,11 +30,11 @@ constexpr StrId TAB_NAME_IDS[] = {StrId::STR_FONT, StrId::STR_SIZE, StrId::STR_L
 
 constexpr StrId LAYOUT_ROW_NAME_IDS[] = {
     StrId::STR_LINE_SPACING, StrId::STR_WORD_SPACING, StrId::STR_OPTICAL_MARGIN, StrId::STR_EXTRA_SPACING,
-    StrId::STR_HEADING_SPACING, StrId::STR_PARAGRAPH_INDENTATION, StrId::STR_FIXED_DIALOGUE_SPACING,
+    StrId::STR_HEADING_SIZE, StrId::STR_HEADING_SPACING, StrId::STR_PARAGRAPH_INDENTATION, StrId::STR_FIXED_DIALOGUE_SPACING,
     StrId::STR_ALIGNMENT, StrId::STR_SCREEN_MARGIN};
 constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_HYPHENATION_NO_PREVIEW, StrId::STR_HYPHENATION_NO_PREVIEW,
-                                        StrId::STR_EMBEDDED_STYLE_NO_PREVIEW, StrId::STR_HEADING_SIZE, StrId::STR_TEXT_AA_NO_PREVIEW,
+                                        StrId::STR_EMBEDDED_STYLE_NO_PREVIEW, StrId::STR_TEXT_AA_NO_PREVIEW,
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
                                         StrId::STR_READER_INK_WEIGHT,
 #endif
@@ -277,9 +277,6 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
     } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::EmbeddedStyle)) {
       const auto mode = SETTINGS.embeddedStyle;
       rowValues_[i] = I18N.get(EMBEDDED_STYLE_IDS[mode < std::size(EMBEDDED_STYLE_IDS) ? mode : readerStyle::Full]);
-    } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::HeadingSize)) {
-      rowValues_[i] = SETTINGS.headingSizePercent == 0 ? tr(STR_HEADING_SIZE_ORIGINAL)
-                                                       : std::to_string(SETTINGS.headingSizePercent) + "%";
     } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::LetterSpacingOptimization)) {
       rowValues_[i] = I18N.get(SETTINGS.letterSpacingOptimization ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF);
     } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::OptimizationThreshold)) {
@@ -304,16 +301,9 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
   props.labelText = screen.theme().smallText;
   props.labelText.maxLines = 2;
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
-  // Fit each settings tab beneath the preview on the 4.7-inch Plus.
-  // Keep the preview and all other tabs' existing dimensions unchanged.
-  if (tab_ == Tab::Layout) {
-    props.rowHeight = 42;
-    props.rowGap = 0;
-  } else if (tab_ == Tab::Size) {
-    props.rowHeight = 38;
-    props.rowGap = 0;
-  } else if (tab_ == Tab::Style) {
-    // Compact style rows keep the preview and list usable.
+  // Keep the ten-row layout and style tabs equally spaced below the preview.
+  // Leave the size tab at its existing row height.
+  if (tab_ == Tab::Layout || tab_ == Tab::Style || tab_ == Tab::Size) {
     props.rowHeight = 38;
     props.rowGap = 0;
   }
@@ -332,8 +322,7 @@ const char* TextSettingsActivity::confirmLabelText() const {
       return tr(STR_SELECT);
     case Tab::Style:
       if (ringPos() - 1 == static_cast<int>(StyleRow::OptimizationThreshold) ||
-          ringPos() - 1 == static_cast<int>(StyleRow::EmbeddedStyle) ||
-          ringPos() - 1 == static_cast<int>(StyleRow::HeadingSize)) return tr(STR_SELECT);
+          ringPos() - 1 == static_cast<int>(StyleRow::EmbeddedStyle)) return tr(STR_SELECT);
 #if CROSSPOINT_VECTOR_FONTS
       if (ringPos() - 1 == static_cast<int>(StyleRow::PublisherFonts)) return tr(STR_SELECT);
 #endif
@@ -358,15 +347,26 @@ void TextSettingsActivity::drawChrome() {
   char labelBuf[128];
   snprintf(labelBuf, sizeof(labelBuf), "%s \"%s, %s\"", tr(STR_PREVIEW), familyName, sizeName);
   const Rect safeArea = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  const Rect previewBounds{safeArea.x, afterHeader, safeArea.width, previewHeight};
+  int previewLimit = previewHeight;
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  // Recompute the maximum from the available area, not the last rendered height.
+  const int usableHeight = safeArea.y + safeArea.height - afterHeader - metrics_.verticalSpacing;
+  previewLimit = std::max(0, usableHeight * metrics_.previewHeightPercent / 100);
+#endif
+  const Rect previewBounds{safeArea.x, afterHeader, safeArea.width, previewLimit};
   const auto [savedX, savedY, savedWidth, savedHeight] = renderer.getClipRect();
   const int clipLeft = std::max(previewBounds.x, savedX);
   const int clipTop = std::max(previewBounds.y, savedY);
   const int clipRight = std::min(previewBounds.x + previewBounds.width, savedX + savedWidth);
   const int clipBottom = std::min(previewBounds.y + previewBounds.height, savedY + savedHeight);
   renderer.setClipRect(clipLeft, clipTop, std::max(0, clipRight - clipLeft), std::max(0, clipBottom - clipTop));
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  previewHeight = textsettings::renderPreview(renderer, previewLayout_, metrics_.previewPadding,
+                                              metrics_.verticalSpacing / 2, previewBounds, labelBuf, 3);
+#else
   textsettings::renderPreview(renderer, previewLayout_, metrics_.previewPadding, metrics_.verticalSpacing,
                               previewBounds, labelBuf);
+#endif
   renderer.setClipRect(savedX, savedY, savedWidth, savedHeight);
 }
 
@@ -467,6 +467,23 @@ void TextSettingsActivity::confirmLayoutRow(int row) {
       requestUpdate();
       break;
     }
+    case LayoutRow::HeadingSize: {
+      std::vector<std::string> options;
+      options.reserve(std::size(readerStyle::kHeadingSizes));
+      int selected = 0;
+      for (const auto percent : readerStyle::kHeadingSizes) {
+        if (percent == SETTINGS.headingSizePercent) selected = static_cast<int>(options.size());
+        options.emplace_back(percent == 0 ? tr(STR_HEADING_SIZE_ORIGINAL) : std::to_string(percent) + "%");
+      }
+      optionPopup_.show(StrId::STR_HEADING_SIZE, options, selected, [](int idx) {
+        if (idx >= 0 && static_cast<size_t>(idx) < std::size(readerStyle::kHeadingSizes)) {
+          SETTINGS.headingSizePercent = readerStyle::kHeadingSizes[idx];
+          SETTINGS.saveToFile();
+        }
+      });
+      requestUpdate();
+      break;
+    }
     case LayoutRow::HeadingSpacing: {
       std::vector<std::string> options;
       options.reserve(std::size(headingSpacing::kOptions));
@@ -554,6 +571,9 @@ void TextSettingsActivity::confirmLayoutRow(int row) {
 std::string TextSettingsActivity::layoutValueText(int row) const {
   switch (static_cast<LayoutRow>(row)) {
     case LayoutRow::ParaSpacing: return SETTINGS.extraParagraphSpacing ? std::to_string(SETTINGS.extraParagraphSpacingPercent) + "%" : tr(STR_STATE_OFF);
+    case LayoutRow::HeadingSize:
+      return SETTINGS.headingSizePercent == 0 ? tr(STR_HEADING_SIZE_ORIGINAL)
+                                              : std::to_string(SETTINGS.headingSizePercent) + "%";
     case LayoutRow::HeadingSpacing:
       return SETTINGS.headingSpacingPercent == 0 ? tr(STR_STATE_OFF)
                                                  : std::to_string(SETTINGS.headingSpacingPercent) + "%";
@@ -616,23 +636,6 @@ void TextSettingsActivity::confirmStyleRow(int row) {
                           SETTINGS.embeddedStyle = EMBEDDED_STYLE_PICKER_MODES[idx];
                           SETTINGS.saveToFile();
                         });
-      requestUpdate();
-      return;
-    }
-    case StyleRow::HeadingSize: {
-      std::vector<std::string> options;
-      options.reserve(std::size(readerStyle::kHeadingSizes));
-      int selected = 0;
-      for (const auto percent : readerStyle::kHeadingSizes) {
-        if (percent == SETTINGS.headingSizePercent) selected = static_cast<int>(options.size());
-        options.emplace_back(percent == 0 ? tr(STR_HEADING_SIZE_ORIGINAL) : std::to_string(percent) + "%");
-      }
-      optionPopup_.show(StrId::STR_HEADING_SIZE, options, selected, [](int idx) {
-        if (idx >= 0 && static_cast<size_t>(idx) < std::size(readerStyle::kHeadingSizes)) {
-          SETTINGS.headingSizePercent = readerStyle::kHeadingSizes[idx];
-          SETTINGS.saveToFile();
-        }
-      });
       requestUpdate();
       return;
     }
