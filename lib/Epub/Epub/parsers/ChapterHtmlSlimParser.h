@@ -57,6 +57,7 @@ class ChapterHtmlSlimParser {
   float lineCompression;
   uint8_t extraParagraphSpacing;
   uint8_t headingSpacingPercent = 0;
+  uint8_t headingSizePercent = 0;
   bool headingTextFlushedByBreak = false;
   bool fixedDialogueSpacing = false;
   uint8_t paragraphIndentSpaces = 2;
@@ -74,6 +75,7 @@ class ChapterHtmlSlimParser {
   bool focusReadingEnabled;
   const CssParser* cssParser;
   bool embeddedStyle;
+  bool partialStyle = false;
   uint8_t imageRendering;
   std::string contentBase;
   std::string imageBasePath;
@@ -355,6 +357,8 @@ class ChapterHtmlSlimParser {
   void setFixedDialogueSpacing(bool enabled) { fixedDialogueSpacing = enabled; }
   void setParagraphIndentSpaces(const uint8_t spaces) { paragraphIndentSpaces = spaces; }
   void setHeadingSpacingPercent(uint8_t percent) { headingSpacingPercent = percent; }
+  void setHeadingSizePercent(uint8_t percent) { headingSizePercent = percent; }
+  void setSelectiveStyle(bool enabled) { partialStyle = enabled; }
   void setPublisherFonts(const PublisherFonts mode) { publisherFonts = mode; }
 
   // One-shot parse: builds every page before returning (begin + step* + finish).

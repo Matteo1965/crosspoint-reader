@@ -297,6 +297,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t extraParagraphSpacing = 1;
   uint8_t extraParagraphSpacingPercent = 100;
   uint8_t headingSpacingPercent = 100;
+  uint8_t headingSizePercent = 0;  // 0 = original
   uint8_t fixedDialogueSpacing = 0;
   int verticalReaderMargin() const { return screenMargin > 10 ? screenMargin - 10 : 0; }
   uint8_t paragraphIndentSpaces = 2;
@@ -402,7 +403,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   }
   // Power button return from footnotes (1 = enabled, 0 = disabled)
   uint8_t pwrBtnFootnoteBack = 1;
-  // Use book's embedded CSS styles for EPUB rendering (1 = enabled, 0 = disabled)
+  // Embedded CSS mode: 0 off, 1 full, 2 partial (preserve old settings values).
   uint8_t embeddedStyle = 1;
   // Book-embedded @font-face fonts (PublisherFonts); PSRAM boards only.
   uint8_t publisherFonts = 1;

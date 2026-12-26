@@ -18,6 +18,7 @@
 #include "TextSettingsPreview.h"
 #include "components/UITheme.h"
 #include <Epub/HeadingSpacing.h>
+#include <Epub/ReaderStyleOptions.h>
 
 #include "fontIds.h"
 
@@ -33,7 +34,7 @@ constexpr StrId LAYOUT_ROW_NAME_IDS[] = {
     StrId::STR_ALIGNMENT, StrId::STR_SCREEN_MARGIN};
 constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_HYPHENATION_NO_PREVIEW, StrId::STR_HYPHENATION_NO_PREVIEW,
-                                        StrId::STR_EMBEDDED_STYLE_NO_PREVIEW, StrId::STR_TEXT_AA_NO_PREVIEW,
+                                        StrId::STR_EMBEDDED_STYLE_NO_PREVIEW, StrId::STR_HEADING_SIZE, StrId::STR_TEXT_AA_NO_PREVIEW,
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
                                         StrId::STR_READER_INK_WEIGHT,
 #endif
@@ -64,6 +65,10 @@ int findCurrentFontIndex(const SdCardFontRegistry* registry, const char* sdFontF
   return fontFamily < CrossPointSettings::BUILTIN_FONT_COUNT ? fontFamily : 0;
 }
 
+constexpr StrId EMBEDDED_STYLE_IDS[] = {StrId::STR_STATE_OFF, StrId::STR_STATE_ON, StrId::STR_STYLE_PARTIAL};
+constexpr StrId EMBEDDED_STYLE_PICKER_IDS[] = {StrId::STR_STATE_OFF, StrId::STR_STYLE_PARTIAL, StrId::STR_STATE_ON};
+constexpr uint8_t EMBEDDED_STYLE_PICKER_MODES[] = {readerStyle::Off, readerStyle::Partial, readerStyle::Full};
+static_assert(std::size(EMBEDDED_STYLE_PICKER_IDS) == std::size(EMBEDDED_STYLE_PICKER_MODES));
 constexpr StrId WORD_SPACING_IDS[] = {StrId::STR_SPACING_50_PERCENT, StrId::STR_MIN_SPACE_60, StrId::STR_MIN_SPACE_70,
     StrId::STR_MIN_SPACE_80, StrId::STR_MIN_SPACE_90, StrId::STR_SPACING_100_PERCENT};
 constexpr StrId ALIGNMENT_IDS[] = {StrId::STR_JUSTIFY, StrId::STR_ALIGN_LEFT, StrId::STR_CENTER, StrId::STR_ALIGN_RIGHT,
@@ -269,6 +274,12 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
       rowValues_[i] = values[std::min<uint8_t>(SETTINGS.hyphenationThreshold, 4)];
     } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::SoftHyphen)) {
       rowValues_[i] = I18N.get(SETTINGS.softHyphenEnabled ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF);
+    } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::EmbeddedStyle)) {
+      const auto mode = SETTINGS.embeddedStyle;
+      rowValues_[i] = I18N.get(EMBEDDED_STYLE_IDS[mode < std::size(EMBEDDED_STYLE_IDS) ? mode : readerStyle::Full]);
+    } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::HeadingSize)) {
+      rowValues_[i] = SETTINGS.headingSizePercent == 0 ? tr(STR_HEADING_SIZE_ORIGINAL)
+                                                       : std::to_string(SETTINGS.headingSizePercent) + "%";
     } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::LetterSpacingOptimization)) {
       rowValues_[i] = I18N.get(SETTINGS.letterSpacingOptimization ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF);
     } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::OptimizationThreshold)) {
@@ -320,7 +331,9 @@ const char* TextSettingsActivity::confirmLabelText() const {
     case Tab::Layout:
       return tr(STR_SELECT);
     case Tab::Style:
-      if (ringPos() - 1 == static_cast<int>(StyleRow::OptimizationThreshold)) return tr(STR_SELECT);
+      if (ringPos() - 1 == static_cast<int>(StyleRow::OptimizationThreshold) ||
+          ringPos() - 1 == static_cast<int>(StyleRow::EmbeddedStyle) ||
+          ringPos() - 1 == static_cast<int>(StyleRow::HeadingSize)) return tr(STR_SELECT);
 #if CROSSPOINT_VECTOR_FONTS
       if (ringPos() - 1 == static_cast<int>(StyleRow::PublisherFonts)) return tr(STR_SELECT);
 #endif
@@ -592,9 +605,37 @@ void TextSettingsActivity::confirmStyleRow(int row) {
     case StyleRow::SoftHyphen:
       SETTINGS.softHyphenEnabled = !SETTINGS.softHyphenEnabled;
       break;
-    case StyleRow::EmbeddedStyle:
-      SETTINGS.embeddedStyle = !SETTINGS.embeddedStyle;
-      break;
+    case StyleRow::EmbeddedStyle: {
+      int selected = 2;
+      for (size_t i = 0; i < std::size(EMBEDDED_STYLE_PICKER_MODES); ++i) {
+        if (SETTINGS.embeddedStyle == EMBEDDED_STYLE_PICKER_MODES[i]) selected = static_cast<int>(i);
+      }
+      optionPopup_.show(StrId::STR_EMBEDDED_STYLE_NO_PREVIEW, EMBEDDED_STYLE_PICKER_IDS,
+                        static_cast<int>(std::size(EMBEDDED_STYLE_PICKER_IDS)), selected, [](int idx) {
+                          if (idx < 0 || idx >= static_cast<int>(std::size(EMBEDDED_STYLE_PICKER_MODES))) return;
+                          SETTINGS.embeddedStyle = EMBEDDED_STYLE_PICKER_MODES[idx];
+                          SETTINGS.saveToFile();
+                        });
+      requestUpdate();
+      return;
+    }
+    case StyleRow::HeadingSize: {
+      std::vector<std::string> options;
+      options.reserve(std::size(readerStyle::kHeadingSizes));
+      int selected = 0;
+      for (const auto percent : readerStyle::kHeadingSizes) {
+        if (percent == SETTINGS.headingSizePercent) selected = static_cast<int>(options.size());
+        options.emplace_back(percent == 0 ? tr(STR_HEADING_SIZE_ORIGINAL) : std::to_string(percent) + "%");
+      }
+      optionPopup_.show(StrId::STR_HEADING_SIZE, options, selected, [](int idx) {
+        if (idx >= 0 && static_cast<size_t>(idx) < std::size(readerStyle::kHeadingSizes)) {
+          SETTINGS.headingSizePercent = readerStyle::kHeadingSizes[idx];
+          SETTINGS.saveToFile();
+        }
+      });
+      requestUpdate();
+      return;
+    }
     case StyleRow::AntiAliasing:
       SETTINGS.textAntiAliasing = !SETTINGS.textAntiAliasing;
       break;
@@ -654,8 +695,6 @@ bool TextSettingsActivity::styleRowChecked(int row) const {
       return SETTINGS.focusReadingEnabled;
     case StyleRow::Hyphenation:
       return SETTINGS.hyphenationEnabled;
-    case StyleRow::EmbeddedStyle:
-      return SETTINGS.embeddedStyle;
     case StyleRow::AntiAliasing:
       return SETTINGS.textAntiAliasing;
 

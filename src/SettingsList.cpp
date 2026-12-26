@@ -109,8 +109,9 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                           StrId::STR_BOOK_S_STYLE},
                          "paragraphAlignment", StrId::STR_CAT_READER)
            .withTextSettings());
-  emit(SettingInfo::Toggle(StrId::STR_EMBEDDED_STYLE, &CrossPointSettings::embeddedStyle, "embeddedStyle",
-                           StrId::STR_CAT_READER)
+  emit(SettingInfo::Enum(StrId::STR_EMBEDDED_STYLE, &CrossPointSettings::embeddedStyle,
+                         {StrId::STR_STATE_OFF, StrId::STR_STATE_ON, StrId::STR_STYLE_PARTIAL},
+                         "embeddedStyle", StrId::STR_CAT_READER)
            .withTextSettings());
 #if CROSSPOINT_VECTOR_FONTS
   emit(SettingInfo::Enum(StrId::STR_PUBLISHER_FONTS, &CrossPointSettings::publisherFonts,

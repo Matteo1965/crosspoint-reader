@@ -90,6 +90,12 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Hungarian Edition version 99
+
+Adds a `headingSizePercent` byte following `headingSpacingPercent` (0 original)
+and a `selectiveStyle` boolean after `embeddedStyle`. Both participate in
+cache validation; older completed and partial sections rebuild automatically.
+
 ### Hungarian Edition version 98
 
 The header adds an unsigned `headingSpacingPercent` byte immediately after

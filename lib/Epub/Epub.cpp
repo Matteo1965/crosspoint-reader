@@ -486,8 +486,64 @@ bool Epub::openProtection() {
   return true;
 }
 
+bool Epub::isCssPreparedForReading() const {
+  return cssPreparedForReading || Txt::isTxtOrMd(filepath);
+}
+
+bool Epub::prepareCssForReading(bool releaseMetadata) {
+  if (isCssPreparedForReading()) return true;
+  if (!cssParser || !bookMetadataCache) return false;
+  const CssParser::CacheStatus cacheStatus = cssParser->inspectCache();
+  CssParser::CacheLoadResult cacheLoadResult = CssParser::CacheLoadResult::Invalid;
+  if (cacheStatus == CssParser::CacheStatus::Complete) {
+    cacheLoadResult = cssParser->loadFromCache();
+  }
+
+  if (cacheLoadResult == CssParser::CacheLoadResult::LowMemory) {
+    LOG_ERR("EBP", "Insufficient heap to load CSS cache; keeping it for a later retry");
+  } else if (cacheLoadResult != CssParser::CacheLoadResult::Complete) {
+    LOG_DBG("EBP", "CSS cache missing, partial, or invalid; attempting to parse source stylesheets");
+    if (cacheStatus == CssParser::CacheStatus::Invalid ||
+        (cacheStatus == CssParser::CacheStatus::Complete &&
+         cacheLoadResult == CssParser::CacheLoadResult::Invalid)) {
+      cssParser->deleteCache();
+    }
+
+    BookMetadataCache::BookMetadata cachedMetadata = bookMetadataCache->coreMetadata;
+    CssParser::ParseResult cssParseResult = CssParser::ParseResult::Error;
+    if (!parseContentOpf(cachedMetadata, /*writeSpineEntries=*/false)) {
+      LOG_ERR("EBP", "Could not parse content.opf from cached bookMetadata for CSS files");
+    } else {
+      discoverCssFilesFromZip();
+      // Keep book metadata valid during a live style switch. At initial open,
+      // release it as before to make more room for CSS parsing.
+      if (releaseMetadata) bookMetadataCache.reset();
+      cssParseResult = parseCssFiles(cacheStatus);
+    }
+    if (releaseMetadata && !bookMetadataCache) {
+      bookMetadataCache = makeUniqueNoThrow<BookMetadataCache>(cachePath);
+      if (!bookMetadataCache || !bookMetadataCache->load()) {
+        LOG_ERR("EBP", "Failed to reload cache after CSS rebuild");
+        return false;
+      }
+    }
+    const bool cssCacheChanged =
+        cssParseResult == CssParser::ParseResult::Complete ||
+        (cssParseResult == CssParser::ParseResult::Partial && cacheStatus != CssParser::CacheStatus::Partial);
+    if (cssCacheChanged) {
+      // The CSS cache changed, so section caches must use the same rule set.
+      Storage.removeDir((cachePath + "/sections").c_str());
+    }
+  }
+  // The rule map is only resident while laying out sections.
+  cssParser->clear();
+  cssPreparedForReading = true;
+  return true;
+}
+
 bool Epub::load(const bool buildIfMissing, const bool skipLoadingCss) {
   LOG_DBG("EBP", "Loading ePub: %s", filepath.c_str());
+  cssPreparedForReading = false;
 
   if (!openProtection()) return false;
 
@@ -518,52 +574,7 @@ bool Epub::load(const bool buildIfMissing, const bool skipLoadingCss) {
       LOG_DBG("EBP", "Loaded TXT/MD from cache: %s", filepath.c_str());
       return true;
     }
-    if (!skipLoadingCss) {
-      const CssParser::CacheStatus cacheStatus = cssParser->inspectCache();
-      CssParser::CacheLoadResult cacheLoadResult = CssParser::CacheLoadResult::Invalid;
-      if (cacheStatus == CssParser::CacheStatus::Complete) {
-        cacheLoadResult = cssParser->loadFromCache();
-      }
-
-      if (cacheLoadResult == CssParser::CacheLoadResult::LowMemory) {
-        LOG_ERR("EBP", "Insufficient heap to load CSS cache; keeping it for a later retry");
-      } else if (cacheLoadResult != CssParser::CacheLoadResult::Complete) {
-        LOG_DBG("EBP", "CSS cache missing, partial, or invalid; attempting to parse source stylesheets");
-        if (cacheStatus == CssParser::CacheStatus::Invalid ||
-            (cacheStatus == CssParser::CacheStatus::Complete &&
-             cacheLoadResult == CssParser::CacheLoadResult::Invalid)) {
-          cssParser->deleteCache();
-        }
-
-        BookMetadataCache::BookMetadata cachedMetadata = bookMetadataCache->coreMetadata;
-        CssParser::ParseResult cssParseResult = CssParser::ParseResult::Error;
-        if (!parseContentOpf(cachedMetadata, /*writeSpineEntries=*/false)) {
-          LOG_ERR("EBP", "Could not parse content.opf from cached bookMetadata for CSS files");
-        } else {
-          discoverCssFilesFromZip();
-          bookMetadataCache.reset();
-          cssParseResult = parseCssFiles(cacheStatus);
-        }
-        bookMetadataCache.reset();
-        bookMetadataCache = makeUniqueNoThrow<BookMetadataCache>(cachePath);
-        if (!bookMetadataCache || !bookMetadataCache->load()) {
-          LOG_ERR("EBP", "Failed to reload cache after CSS rebuild");
-          return false;
-        }
-        const bool cssCacheChanged =
-            cssParseResult == CssParser::ParseResult::Complete ||
-            (cssParseResult == CssParser::ParseResult::Partial && cacheStatus != CssParser::CacheStatus::Partial);
-        if (cssCacheChanged) {
-          // The CSS cache changed, so section caches must use the same rule set.
-          Storage.removeDir((cachePath + "/sections").c_str());
-        }
-      }
-    }
-    // Release the resolved CSS rule map: it is only needed transiently while building
-    // section caches, and createSectionFile reloads it from cache on demand. Holding it
-    // resident pins tens of KB for the whole reading session (more on warm resume into
-    // an already-cached chapter, where createSectionFile never runs to clear it).
-    cssParser->clear();
+    if (!skipLoadingCss && !prepareCssForReading(/*releaseMetadata=*/true)) return false;
     LOG_DBG("EBP", "Loaded ePub: %s", filepath.c_str());
     return true;
   }
@@ -670,6 +681,7 @@ bool Epub::load(const bool buildIfMissing, const bool skipLoadingCss) {
     if (parseCssFiles(cssParser->inspectCache()) != CssParser::ParseResult::Error) {
       Storage.removeDir((cachePath + "/sections").c_str());
     }
+    cssPreparedForReading = true;
   }
 
   // Reload the cache from disk so it's in the correct state

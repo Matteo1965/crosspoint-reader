@@ -111,7 +111,8 @@ namespace {
 // Restored Kobalt Hungarian compound protection families (HU-METALIO-PLUS-041).
 // v97: combined fixed leading dialogue/list gaps (HU-METALIO-PLUS-059).
 // v98: independent heading spacing when embedded styling is disabled.
-constexpr uint8_t SECTION_FILE_VERSION = 98;
+// v99: custom heading size and selective publisher CSS.
+constexpr uint8_t SECTION_FILE_VERSION = 99;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
@@ -129,7 +130,7 @@ constexpr uint8_t SECTION_FILE_INCOMPLETE_VERSION = 0;
 // only fails (noisily, via the block-decode error path) when a page is loaded.
 // Derived so the pairing can't be forgotten: 0xFE for v28, 0xFD for v29, ...
 constexpr uint8_t SECTION_FILE_PARTIAL_VERSION = 0xFE - (SECTION_FILE_VERSION - 28);
-constexpr uint32_t HEADER_SIZE = sizeof(uint8_t) + sizeof(int) + sizeof(float) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(bool) + sizeof(uint8_t) +
+constexpr uint32_t HEADER_SIZE = sizeof(uint8_t) + sizeof(int) + sizeof(float) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(bool) + sizeof(uint8_t) + sizeof(bool) +
                                  sizeof(uint16_t) + sizeof(uint16_t) + sizeof(uint16_t) + sizeof(bool) + sizeof(bool) +
                                  sizeof(uint8_t) + sizeof(bool) + sizeof(uint32_t) + sizeof(uint32_t) +
                                  sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(int8_t) +
@@ -184,12 +185,12 @@ void Section::writeSectionFileHeader(const ReaderRenderSpec& spec) {
     return;
   }
   static_assert(HEADER_SIZE == sizeof(SECTION_FILE_VERSION) + sizeof(spec.fontId) + sizeof(spec.lineCompression) +
-                                   sizeof(spec.extraParagraphSpacing) + sizeof(spec.headingSpacingPercent) + sizeof(spec.fixedDialogueSpacing) + sizeof(spec.paragraphIndentSpaces) +
+                                   sizeof(spec.extraParagraphSpacing) + sizeof(spec.headingSpacingPercent) + sizeof(spec.headingSizePercent) + sizeof(spec.fixedDialogueSpacing) + sizeof(spec.paragraphIndentSpaces) +
                                    sizeof(spec.paragraphAlignment) + sizeof(spec.viewportWidth) +
                                    sizeof(spec.viewportHeight) + sizeof(pageCount) + sizeof(spec.hyphenationEnabled) +
                                     sizeof(spec.hungarianMinPrefix) + sizeof(spec.hungarianMinSuffix) +
                                     sizeof(spec.softHyphenEnabled) +
-                                   sizeof(spec.embeddedStyle) + sizeof(spec.imageRendering) +
+                                   sizeof(spec.embeddedStyle) + sizeof(spec.selectiveStyle) + sizeof(spec.imageRendering) +
                                    sizeof(spec.focusReadingEnabled) + sizeof(spec.characterSpacing) +
                                    sizeof(spec.wordSpacingPercent) + sizeof(spec.opticalMarginPixels) + sizeof(spec.optimizeLetterSpacing) + sizeof(spec.letterSpacingOptimizationThreshold) + sizeof(spec.publisherFonts) + sizeof(uint32_t) +
                                    sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t),
@@ -201,6 +202,7 @@ void Section::writeSectionFileHeader(const ReaderRenderSpec& spec) {
   serialization::writePod(file, spec.lineCompression);
   serialization::writePod(file, spec.extraParagraphSpacing);
   serialization::writePod(file, spec.headingSpacingPercent);
+  serialization::writePod(file, spec.headingSizePercent);
   serialization::writePod(file, spec.fixedDialogueSpacing);
   serialization::writePod(file, spec.paragraphIndentSpaces);
   serialization::writePod(file, spec.paragraphAlignment);
@@ -211,6 +213,7 @@ void Section::writeSectionFileHeader(const ReaderRenderSpec& spec) {
   serialization::writePod(file, spec.hungarianMinSuffix);
   serialization::writePod(file, spec.softHyphenEnabled);
   serialization::writePod(file, spec.embeddedStyle);
+  serialization::writePod(file, spec.selectiveStyle);
   serialization::writePod(file, spec.imageRendering);
   serialization::writePod(file, spec.focusReadingEnabled);
   serialization::writePod(file, spec.characterSpacing);
@@ -228,6 +231,9 @@ void Section::writeSectionFileHeader(const ReaderRenderSpec& spec) {
 }
 
 bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
+  // A mode switch from Off may need a CSS rebuild. Defer that work to the
+  // chapter build path, where the reader has released its framebuffer/caches.
+  if ((spec.embeddedStyle || spec.selectiveStyle) && !epub->isCssPreparedForReading()) return false;
   if (!Storage.openFileForRead("SCT", filePath, file)) {
     return false;
   }
@@ -251,6 +257,7 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
     float fileLineCompression;
     uint8_t fileExtraParagraphSpacing;
     uint8_t fileHeadingSpacingPercent;
+    uint8_t fileHeadingSizePercent;
     bool fileFixedDialogueSpacing;
     uint8_t fileParagraphIndentSpaces;
     uint8_t fileParagraphAlignment;
@@ -259,6 +266,7 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
     uint8_t fileHungarianMinSuffix;
     bool fileSoftHyphenEnabled;
     bool fileEmbeddedStyle;
+    bool fileSelectiveStyle;
     uint8_t fileImageRendering;
     bool fileFocusReadingEnabled;
     int8_t fileCharacterSpacing;
@@ -271,6 +279,7 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
     serialization::readPod(file, fileLineCompression);
     serialization::readPod(file, fileExtraParagraphSpacing);
     serialization::readPod(file, fileHeadingSpacingPercent);
+    serialization::readPod(file, fileHeadingSizePercent);
     serialization::readPod(file, fileFixedDialogueSpacing);
     serialization::readPod(file, fileParagraphIndentSpaces);
     serialization::readPod(file, fileParagraphAlignment);
@@ -281,6 +290,7 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
     serialization::readPod(file, fileHungarianMinSuffix);
     serialization::readPod(file, fileSoftHyphenEnabled);
     serialization::readPod(file, fileEmbeddedStyle);
+    serialization::readPod(file, fileSelectiveStyle);
     serialization::readPod(file, fileImageRendering);
     serialization::readPod(file, fileFocusReadingEnabled);
     serialization::readPod(file, fileCharacterSpacing);
@@ -292,12 +302,14 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
 
     if (spec.fontId != fileFontId || spec.lineCompression != fileLineCompression ||
         spec.extraParagraphSpacing != fileExtraParagraphSpacing || spec.headingSpacingPercent != fileHeadingSpacingPercent ||
+        spec.headingSizePercent != fileHeadingSizePercent ||
         spec.fixedDialogueSpacing != fileFixedDialogueSpacing ||
         spec.paragraphIndentSpaces != fileParagraphIndentSpaces || spec.paragraphAlignment != fileParagraphAlignment ||
         spec.viewportWidth != fileViewportWidth || spec.viewportHeight != fileViewportHeight ||
         spec.hyphenationEnabled != fileHyphenationEnabled ||
         spec.hungarianMinPrefix != fileHungarianMinPrefix || spec.hungarianMinSuffix != fileHungarianMinSuffix ||
         spec.softHyphenEnabled != fileSoftHyphenEnabled || spec.embeddedStyle != fileEmbeddedStyle ||
+        spec.selectiveStyle != fileSelectiveStyle ||
         spec.imageRendering != fileImageRendering || spec.focusReadingEnabled != fileFocusReadingEnabled ||
         spec.characterSpacing != fileCharacterSpacing || spec.wordSpacingPercent != fileWordSpacingPercent ||
         spec.opticalMarginPixels != fileOpticalMarginPixels || spec.optimizeLetterSpacing != fileOptimizeLetterSpacing ||
@@ -383,6 +395,7 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
   if (auto* fontCache = renderer.getFontCacheManager()) {
     fontCache->releaseSdFontCaches();
   }
+  if ((spec.embeddedStyle || spec.selectiveStyle) && !epub->prepareCssForReading()) return false;
   buildComplete_ = false;
   builtPageCount_ = 0;
   // Pages from a loaded partial stay readable (from filePath) while this build writes
@@ -498,7 +511,7 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
   ctx->contentBase = (lastSlash != std::string::npos) ? localPath.substr(0, lastSlash + 1) : "";
   ctx->imageBasePath = epub->getCachePath() + "/img_" + std::to_string(spineIndex) + "_";
 
-  if (spec.embeddedStyle) {
+  if (spec.embeddedStyle || spec.selectiveStyle) {
     ctx->cssParser = epub->getCssParser();
     if (ctx->cssParser) {
       const CssParser::CacheLoadResult cacheResult = ctx->cssParser->loadFromCache();
@@ -558,6 +571,8 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
                                spec.letterSpacingOptimizationThreshold);
   ctx->parser->setParagraphIndentSpaces(spec.paragraphIndentSpaces);
   ctx->parser->setHeadingSpacingPercent(spec.headingSpacingPercent);
+  ctx->parser->setHeadingSizePercent(spec.headingSizePercent);
+  ctx->parser->setSelectiveStyle(spec.selectiveStyle);
   ctx->parser->setFixedDialogueSpacing(spec.fixedDialogueSpacing);
   ctx->parser->setPublisherFonts(spec.publisherFonts);
   Hyphenator::setPreferredLanguage(epub->getLanguage());

@@ -9,6 +9,7 @@
 #include <MemoryManager.h>
 #include <Utf8.h>
 #include <XmlParserUtils.h>
+#include <ZipFile.h>
 #include <expat.h>
 
 #include <algorithm>
@@ -19,6 +20,7 @@
 
 #include "Epub.h"
 #include "Epub/HeadingSpacing.h"
+#include "Epub/css/SelectiveStyle.h"
 #include "Epub/Page.h"
 #include "Epub/VisibleTextUtils.h"
 #include "Epub/converters/ImageDecoderFactory.h"
@@ -623,7 +625,7 @@ uint8_t ChapterHtmlSlimParser::dropCapLines(const CssStyle& style) {
 
 void ChapterHtmlSlimParser::armFirstLetterDropCap(const char* tagName, const std::string& classAttr,
                                                   const char* idAttr) {
-  if (!cssParser || !cssParser->hasFirstLetterRules() || tableDepth > 0 || dropCap.length > 0) return;
+  if (!embeddedStyle || !cssParser || !cssParser->hasFirstLetterRules() || tableDepth > 0 || dropCap.length > 0) return;
   const auto elementDepth = static_cast<size_t>(depth);
   const CssStyle firstLetter = cssParser->resolveStyle(tagName, classAttr, idAttr, cssAncestors.data(),
                                                        elementDepth <= MAX_CSS_ANCESTORS ? elementDepth : 0, true);
@@ -1574,6 +1576,21 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     }
   }
 
+  const bool headingTag = matches(name, HEADER_TAGS, std::size(HEADER_TAGS));
+  if (self->partialStyle) {
+    cssStyle = selectiveStyle(cssStyle, headingTag, static_cast<CssTextAlign>(self->paragraphAlignment));
+  }
+  if (self->headingSizePercent != 0) {
+    if (headingTag) {
+      cssStyle.fontSize = CssLength(self->headingSizePercent / 100.0f, CssUnit::Rem);
+      cssStyle.defined.fontSize = 1;
+    } else if (self->headingDepth != INT_MAX) {
+      // Ignore publisher CSS size overrides inside an explicitly sized heading.
+      cssStyle.fontSize = {};
+      cssStyle.defined.fontSize = 0;
+    }
+  }
+
   // Resolve explicit inheritance after the cascade, before this element changes the active style.
   switch (cssStyle.fontWeight) {
     case CssFontWeight::Normal:
@@ -1824,7 +1841,11 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
             if (extPos != std::string::npos) {
               ext = resolvedPath.substr(extPos);
             }
-            std::string cachedImagePath = self->imageBasePath + std::to_string(self->imageCounter++) + ext;
+            // CSS modes may skip different images. Include the source identity
+            // so an unchanged ordinal cannot select another image's pixel cache.
+            const auto sourceHash = ZipFile::fnvHash64(resolvedPath.data(), resolvedPath.size());
+            std::string cachedImagePath = self->imageBasePath + std::to_string(self->imageCounter++) + "_" +
+                                          std::to_string(sourceHash) + ext;
 
             {
               // Probe the dimensions from the entry's first bytes (early-aborted
@@ -2207,8 +2228,11 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
   }
 
   const float emSize = static_cast<float>(self->renderer.getFontAscenderSize(self->fontId));
-  const auto userAlignmentBlockStyle = BlockStyle::fromCssStyle(
+  auto userAlignmentBlockStyle = BlockStyle::fromCssStyle(
       cssStyle, emSize, static_cast<CssTextAlign>(self->paragraphAlignment), self->viewportWidth);
+  if (self->partialStyle && cssStyle.hasTextAlign() && cssStyle.textAlign == CssTextAlign::Center) {
+    userAlignmentBlockStyle.alignment = CssTextAlign::Center;
+  }
 
   if (strcmp(name, "hr") == 0) {
     auto hrBlockStyle = BlockStyle::fromCssStyle(cssStyle, emSize, CssTextAlign::Left, self->viewportWidth);
@@ -2238,7 +2262,7 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     self->currentCssStyle = cssStyle;
     auto headerBlockStyle = BlockStyle::fromCssStyle(cssStyle, emSize, CssTextAlign::Center, self->viewportWidth);
     headerBlockStyle.textAlignDefined = true;
-    if (self->embeddedStyle && cssStyle.hasTextAlign()) {
+    if ((self->embeddedStyle || self->partialStyle) && cssStyle.hasTextAlign()) {
       headerBlockStyle.alignment = cssStyle.textAlign;
     }
     self->applyBlockFontScale(headerBlockStyle, cssStyle, name);
@@ -2727,7 +2751,7 @@ void XMLCALL ChapterHtmlSlimParser::characterData(void* userData, const XML_Char
   // "exclude last line" behavior to preserve paragraph flow across chunks.
   const size_t blockWordCount = self->currentTextBlock->size();
   const size_t softFlushThreshold =
-      self->embeddedStyle ? TEXT_BLOCK_SOFT_FLUSH_WORDS_WITH_CSS : TEXT_BLOCK_SOFT_FLUSH_WORDS;
+      (self->embeddedStyle || self->partialStyle) ? TEXT_BLOCK_SOFT_FLUSH_WORDS_WITH_CSS : TEXT_BLOCK_SOFT_FLUSH_WORDS;
   if (blockWordCount > softFlushThreshold && !self->inRuby) {
     LOG_DBG("EHP", "Text block soft flush (%u words)", static_cast<unsigned>(blockWordCount));
     self->makePages(/*includeLastLine=*/false);
@@ -3382,7 +3406,7 @@ void ChapterHtmlSlimParser::addLineToPage(std::unique_ptr<TextBlock> line, const
     size_t paragraphLines = 0;
     size_t carry = linesToCarry(paragraphLines);
     // A tall heading plus its configured gap may not fit with the next line.
-    if (!embeddedStyle && headingSpacingPercent > 0 && carry > 0) {
+    if (carry > 0 && (headingSizePercent != 0 || (!embeddedStyle && headingSpacingPercent > 0))) {
       const auto& elements = currentPage->elements;
       if (currentPageNextY - elements[elements.size() - carry]->yPos + contentHeight > viewportHeight) {
         carry = 0;

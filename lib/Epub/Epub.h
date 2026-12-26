@@ -45,6 +45,7 @@ class Epub {
   std::unique_ptr<BookMetadataCache> bookMetadataCache;
   // CSS parser for styling
   std::unique_ptr<CssParser> cssParser;
+  bool cssPreparedForReading = false;
   // CSS files
   std::vector<std::string> cssFiles;
   // Optional encrypted-entry accessor. Entries are decoded in memory and stay
@@ -69,6 +70,8 @@ class Epub {
   ~Epub() = default;
   std::string& getBasePath() { return contentBasePath; }
   bool load(bool buildIfMissing = true, bool skipLoadingCss = false);
+  bool isCssPreparedForReading() const;
+  bool prepareCssForReading(bool releaseMetadata = false);
   bool loadMetadata(std::string& title, std::string& author);
   bool loadSyncMetadata(SyncMetadata& metadata);
   bool clearCache() const;

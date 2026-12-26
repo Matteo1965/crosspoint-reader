@@ -170,7 +170,7 @@ Other panels and the existing B/W image path are unchanged.
 
 ## Hungarian Edition heading spacing
 
-With embedded style off, the Layout tab's Heading spacing option controls the
+With embedded style off or partial, the Layout tab's Heading spacing option controls the
 gap after HTML h1–h6 headings independently of paragraph spacing. Its eight
 values (off, 25%, 50%, 75%, 100%, 125%, 150%, 200%) are percentages of the
 body font's configured line advance; the default is 100%. Embedded style on
@@ -181,9 +181,20 @@ The Style tab contains letter-spacing optimization and its threshold, together
 with font weight and publisher fonts on supported builds. The Layout tab
 keeps the spacing, alignment and margin controls. Existing values are unchanged.
 
+The heading size selector applies to HTML h1–h6 in all three CSS modes:
+100%, 110%, 120%, 133%, 150%, 175%, 200%, or Original (default).
+The percentages use the selected reader body font size; bitmap font variants
+round to available sizes. An explicit setting overrides CSS sizes inside headings.
+The Partial embedded-style mode keeps emphasis, decoration, centering, direction,
+superscript/subscript, hidden text rules, lists and image dimensions, while
+discarding publisher body font sizes/families and box margins/padding.
+Heading spacing follows the user setting in Off and Partial; Full is unchanged.
+The stored publisher font preference applies in Full only. The image cache keys
+include the source path hash to prevent a styling-mode switch selecting the wrong image.
+
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-089` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-090` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open Audio from Home
 or select a track in the file browser. Playback initially uses the built-in speaker. The player displays elapsed
