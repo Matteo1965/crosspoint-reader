@@ -120,6 +120,7 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   doc["headingSpacingPercent"] = headingSpacingPercent;
   doc["headingSizePercent"] = headingSizePercent;
   doc["fixedDialogueSpacing"] = fixedDialogueSpacing;
+  doc["widowOrphanControl"] = widowOrphanControl;
   doc["letterSpacingOptimizationThreshold"] = letterSpacingOptimizationThreshold;
   doc["hyphenationThreshold"] = hyphenationThreshold;
   doc["softHyphenEnabled"] = softHyphenEnabled;
@@ -228,6 +229,7 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   headingSpacingPercent = headingSpacing::normalize(doc["headingSpacingPercent"] | 100);
   headingSizePercent = readerStyle::normalizeHeadingSize(doc["headingSizePercent"] | 0);
   fixedDialogueSpacing = (doc["fixedDialogueSpacing"] | 0) ? 1 : 0;
+  widowOrphanControl = (doc["widowOrphanControl"] | 0) ? 1 : 0;
   // Migrate old 100..150% (10% steps) to the nearest new 20% step.
   // Midpoints round up: 110->120, 130->140, 150->160.
   const int savedOptimizationThreshold = doc["letterSpacingOptimizationThreshold"] | 160;
@@ -392,6 +394,7 @@ ReaderRenderSpec CrossPointSettings::readerRenderSpec(const uint16_t viewportWid
   spec.letterSpacingOptimizationThreshold = letterSpacingOptimizationThreshold;
   spec.extraParagraphSpacing = extraParagraphSpacing ? extraParagraphSpacingPercent : 255;
   spec.fixedDialogueSpacing = fixedDialogueSpacing != 0;
+  spec.widowOrphanControl = widowOrphanControl != 0;
   spec.paragraphIndentSpaces = paragraphIndentSpaces;
   spec.paragraphAlignment = paragraphAlignment;
   spec.viewportWidth = viewportWidth;

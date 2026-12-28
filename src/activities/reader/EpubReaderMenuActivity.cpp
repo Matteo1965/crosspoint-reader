@@ -60,10 +60,10 @@ void EpubReaderMenuActivity::splitMenuItems() {
   // Keep only implemented actions. Reorder within the two tabs to match the
   // CPHUN-261007-224 X4 menu; missing X4 features will be ported separately.
   constexpr MenuAction readingOrder[] = {
-      MenuAction::SELECT_CHAPTER, MenuAction::FOOTNOTES, MenuAction::BOOKMARKS,
+      MenuAction::TEXT_SETTINGS, MenuAction::SELECT_CHAPTER, MenuAction::FOOTNOTES, MenuAction::BOOKMARKS,
       MenuAction::TOGGLE_BOOKMARK, MenuAction::SAVE_CLIPPING, MenuAction::VIEW_CLIPPINGS,
       MenuAction::AUTO_PAGE_TURN,
-      MenuAction::GO_TO_PERCENT, MenuAction::TEXT_SETTINGS, MenuAction::GO_HOME};
+      MenuAction::GO_TO_PERCENT, MenuAction::GO_HOME};
   constexpr MenuAction bookOrder[] = {
       MenuAction::BOOK_DESCRIPTION, MenuAction::BOOK_METADATA, MenuAction::BOOK_SEARCH,
       MenuAction::DICTIONARY, MenuAction::MANUAL_DICTIONARY_SEARCH,

@@ -30,8 +30,8 @@ constexpr StrId TAB_NAME_IDS[] = {StrId::STR_FONT, StrId::STR_SIZE, StrId::STR_L
 
 constexpr StrId LAYOUT_ROW_NAME_IDS[] = {
     StrId::STR_LINE_SPACING, StrId::STR_WORD_SPACING, StrId::STR_OPTICAL_MARGIN, StrId::STR_EXTRA_SPACING,
-    StrId::STR_HEADING_SIZE, StrId::STR_HEADING_SPACING_BEFORE, StrId::STR_HEADING_SPACING, StrId::STR_PARAGRAPH_INDENTATION, StrId::STR_FIXED_DIALOGUE_SPACING,
-    StrId::STR_ALIGNMENT, StrId::STR_SCREEN_MARGIN};
+    StrId::STR_HEADING_SIZE, StrId::STR_HEADING_SPACING_BEFORE, StrId::STR_HEADING_SPACING, StrId::STR_PARAGRAPH_INDENTATION,
+    StrId::STR_WIDOW_ORPHAN_CONTROL, StrId::STR_ALIGNMENT, StrId::STR_SCREEN_MARGIN};
 constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_HYPHENATION_NO_PREVIEW, StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_EMBEDDED_STYLE_NO_PREVIEW, StrId::STR_TEXT_AA_NO_PREVIEW,
@@ -41,7 +41,8 @@ constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_HYP
 #if CROSSPOINT_VECTOR_FONTS
                                         StrId::STR_PUBLISHER_FONTS,
 #endif
-                                        StrId::STR_LETTER_SPACING_OPTIMIZATION, StrId::STR_OPTIMIZATION_THRESHOLD};
+                                        StrId::STR_FIXED_DIALOGUE_SPACING, StrId::STR_LETTER_SPACING_OPTIMIZATION,
+                                        StrId::STR_OPTIMIZATION_THRESHOLD};
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
 constexpr StrId INK_WEIGHT_IDS[] = {StrId::STR_INK_THINNER, StrId::STR_INK_SLIGHTLY_THINNER, StrId::STR_INK_ORIGINAL,
                                     StrId::STR_INK_SLIGHTLY_THICKER, StrId::STR_INK_THICKER};
@@ -87,6 +88,7 @@ const char* TextSettingsActivity::tabLabel(const int index) const { return I18N.
 
 void TextSettingsActivity::onEnter() {
   UiTabListActivity::onEnter();
+  lastUsedTab_ = tab_;
 
   metrics_ = UITheme::getInstance().getMetrics();
   const Rect safeArea = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
@@ -188,6 +190,7 @@ void TextSettingsActivity::onTabAction(const int index) {
   if (optionPopup_.isActive()) return;
   if (tab_ != static_cast<Tab>(index)) {
     tab_ = static_cast<Tab>(index);
+    lastUsedTab_ = tab_;
     rebuildRowItems();
     auto& n = activeNav();
     n.selected = 0;          // tab taps land with the tab bar focused (legacy tap behavior)
@@ -280,6 +283,8 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
     } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::EmbeddedStyle)) {
       const auto mode = SETTINGS.embeddedStyle;
       rowValues_[i] = I18N.get(EMBEDDED_STYLE_IDS[mode < std::size(EMBEDDED_STYLE_IDS) ? mode : readerStyle::Full]);
+    } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::FixedDialogue)) {
+      rowValues_[i] = I18N.get(SETTINGS.fixedDialogueSpacing ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF);
     } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::LetterSpacingOptimization)) {
       rowValues_[i] = I18N.get(SETTINGS.letterSpacingOptimization ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF);
     } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::OptimizationThreshold)) {
@@ -524,8 +529,8 @@ void TextSettingsActivity::confirmLayoutRow(int row) {
       requestUpdate();
       break;
     }
-    case LayoutRow::FixedDialogue:
-      SETTINGS.fixedDialogueSpacing = !SETTINGS.fixedDialogueSpacing;
+    case LayoutRow::WidowOrphanControl:
+      SETTINGS.widowOrphanControl = !SETTINGS.widowOrphanControl;
       SETTINGS.saveToFile();
       requestUpdate();
       break;
@@ -603,7 +608,7 @@ std::string TextSettingsActivity::layoutValueText(int row) const {
     case LayoutRow::HeadingSpacing:
       return SETTINGS.headingSpacingPercent == 0 ? tr(STR_STATE_OFF)
                                                  : std::to_string(SETTINGS.headingSpacingPercent) + "%";
-    case LayoutRow::FixedDialogue: return SETTINGS.fixedDialogueSpacing ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
+    case LayoutRow::WidowOrphanControl: return SETTINGS.widowOrphanControl ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
     case LayoutRow::LineSpacing: {
       const uint8_t v = SETTINGS.lineSpacing;
       return I18N.get(LINE_SPACING_IDS[v < std::size(LINE_SPACING_IDS) ? v : CrossPointSettings::LINE_SPACING_120]);
@@ -667,6 +672,9 @@ void TextSettingsActivity::confirmStyleRow(int row) {
     }
     case StyleRow::AntiAliasing:
       SETTINGS.textAntiAliasing = !SETTINGS.textAntiAliasing;
+      break;
+    case StyleRow::FixedDialogue:
+      SETTINGS.fixedDialogueSpacing = !SETTINGS.fixedDialogueSpacing;
       break;
     case StyleRow::LetterSpacingOptimization:
       SETTINGS.letterSpacingOptimization = !SETTINGS.letterSpacingOptimization;
@@ -736,6 +744,7 @@ void TextSettingsActivity::switchTab(const int direction) {
   const bool onTabBar = ringPos() == 0;
   constexpr int count = static_cast<int>(Tab::Count);
   tab_ = static_cast<Tab>((static_cast<int>(tab_) + direction + count) % count);
+  lastUsedTab_ = tab_;
   rebuildRowItems();
   auto& n = activeNav();
   if (onTabBar) n.selected = 0;

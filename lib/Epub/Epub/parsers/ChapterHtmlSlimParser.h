@@ -62,6 +62,7 @@ class ChapterHtmlSlimParser {
   bool headingTextFlushedByBreak = false;
   bool headingBeforeApplied = false;
   bool fixedDialogueSpacing = false;
+  bool widowOrphanControl = false;
   uint8_t paragraphIndentSpaces = 2;
   int8_t characterSpacing = 0;
   uint8_t wordSpacingPercent = 100;
@@ -372,6 +373,7 @@ class ChapterHtmlSlimParser {
     optimizationThresholdPercent = thresholdPercent;
   }
   void setFixedDialogueSpacing(bool enabled) { fixedDialogueSpacing = enabled; }
+  void setWidowOrphanControl(bool enabled) { widowOrphanControl = enabled; }
   void setParagraphIndentSpaces(const uint8_t spaces) { paragraphIndentSpaces = spaces; }
   void setHeadingSpacingBeforePercent(uint8_t percent) { headingSpacingBeforePercent = percent; }
   void setHeadingSpacingPercent(uint8_t percent) { headingSpacingPercent = percent; }

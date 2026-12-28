@@ -20,6 +20,7 @@
 class TextSettingsActivity final : public UiTabListActivity {
  public:
   enum class Tab : uint8_t { Family, Size, Layout, Style, Count };
+  static Tab lastUsedTab() { return lastUsedTab_; }
 
   TextSettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const SdCardFontRegistry* registry,
                        Tab initialTab = Tab::Family);
@@ -39,7 +40,7 @@ class TextSettingsActivity final : public UiTabListActivity {
     HeadingSpacingBefore,
     HeadingSpacing,
     ParaIndentation,
-    FixedDialogue,
+    WidowOrphanControl,
     Alignment,
     ScreenMargin,
     Count
@@ -57,6 +58,7 @@ class TextSettingsActivity final : public UiTabListActivity {
 #if CROSSPOINT_VECTOR_FONTS
     PublisherFonts,  // option popup, not a checkbox
 #endif
+    FixedDialogue,
     LetterSpacingOptimization,
     OptimizationThreshold,
     Count
@@ -119,6 +121,7 @@ class TextSettingsActivity final : public UiTabListActivity {
   std::vector<SizeEntry> sizes_;
   textsettings::PreviewLayout previewLayout_;  // cached preview line layout; relaid only on setting/geometry change
 
+  inline static Tab lastUsedTab_ = Tab::Family;
   Tab tab_;
   int currentFamilyIndex_ = 0;
   int currentSizeIndex_ = 0;

@@ -3326,7 +3326,7 @@ size_t ChapterHtmlSlimParser::linesToCarry(size_t& paragraphLines, const int nex
   const bool incomingHeading = layoutParagraph && layoutParagraph->getBlockStyle().keepWithNext;
   const int remaining = layoutParagraph ? layoutParagraph->linesAfterCurrentLine() : -1;
   const auto plan = pageBreakRules::choose(paragraphLinesOnPage, remaining, keepWithNextLines,
-                                          incomingHeading, protectParagraph);
+                                          incomingHeading, protectParagraph, widowOrphanControl);
   if (!canCarry(plan.lines)) return 0;
   if (plan.lines > 0) {
     const auto& elements = currentPage->elements;

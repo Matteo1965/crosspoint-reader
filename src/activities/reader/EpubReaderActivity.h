@@ -79,8 +79,8 @@ class EpubReaderActivity final : public ReaderActivity {
 
   // Toolbar reader menu (SETTINGS.readerMenuStyle == READER_MENU_TOOLBAR): drawn
   // over the page instead of pushing the full-screen list menu. Select opens the
-  // Toolbar; its tools open the Contents/Text/More bottom-sheet panels.
-  enum class Overlay { None, Toolbar, Contents, Text, More };
+  // Toolbar; its tools open Contents, Text settings, or the More panel.
+  enum class Overlay { None, Toolbar, Contents, More };
   // Written by the loop task and read by the render task, which paints the
   // overlay as soon as it sees it open.
   std::atomic<Overlay> overlay{Overlay::None};
@@ -199,6 +199,7 @@ class EpubReaderActivity final : public ReaderActivity {
   ChapterPosition chapterPosition() const;
   int bookPercentFor(const ChapterPosition& position) const;
   void openReaderMenu();
+  void openTextSettings(bool returnToReaderMenu);
   // Toolbar reader menu (see Overlay above).
   bool usesToolbarMenu() const;
   // The toolbar and its panels are UI drawn over the page: on a gray-UI panel
@@ -212,11 +213,7 @@ class EpubReaderActivity final : public ReaderActivity {
   void handleOverlayInput();
   void renderOverlay();
   std::string currentChapterTitle() const;
-  // Text panel rows (font, size, line spacing, alignment, focus reading).
-  std::string textRowName(int row) const;
-  std::string textRowValue(int row) const;
-  void showTextRowPopup(int row);
-  // Persist + re-paginate + re-render under the open panel (live preview).
+  // Persist + re-paginate after a font-size gesture.
   void applyTextSettingLive();
   void stepFontSize(int direction);
   void paintOverlayPopup();

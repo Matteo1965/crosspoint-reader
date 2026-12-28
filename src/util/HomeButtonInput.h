@@ -18,6 +18,7 @@ enum class HomeButtonAction : uint8_t {
   CreateClipping,
   FileBrowser,
   Screenshot,  // Append-only: preserve persisted Home-button action indices.
+  TextSettings,
   Count
 };
 

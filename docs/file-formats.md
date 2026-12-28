@@ -90,6 +90,12 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Hungarian Edition version 101
+
+Adds a `widowOrphanControl` boolean after `fixedDialogueSpacing`. Both
+completed and partial sections rebuild when the setting changes. Version 100
+caches are invalidated; the layout signature is updated.
+
 ### Hungarian Edition version 100
 
 Adds a `headingSpacingBeforePercent` byte before `headingSpacingPercent`

@@ -182,10 +182,14 @@ with font weight and publisher fonts on supported builds. The Layout tab
 keeps the spacing, alignment and margin controls, with Heading size immediately
 before the two spacing controls. Heading spacing before uses the same eight
 body-line percentages, defaults to off, and is suppressed at a fresh page
-top. Full embedded style keeps publisher spacing. On Metalio Plus, Layout has
-eleven rows and Style has ten, with the same 39-pixel logical row height.
-Page breaking tries to keep headings with the following text and avoid isolated
-first or last paragraph lines (two-line minimum when feasible). It uses the
+top. Full embedded style keeps publisher spacing. On Metalio Plus, Layout and Style have
+eleven rows each, with the same 39-pixel logical row height. Fixed dialogue
+spacing is in Style. The toolbar text tool opens full text settings directly;
+the list reader menu puts Text settings first. The Home/shortcut button action
+list includes Text settings, and the last settings tab is remembered in RAM.
+Page breaking tries to keep headings with the following text. Layout also has
+an independent Widow/orphan control option (off by default), avoiding isolated
+first or last paragraph lines when enabled (two-line minimum when feasible). It uses the
 bounded existing carry mechanism; oversized blocks, explicit breaks, tables,
 drop caps and boxed content retain safe fallbacks. The live font preview shows up to
 three sample lines, always using hyphenation for the interface language. Its
@@ -205,7 +209,7 @@ include the source path hash to prevent a styling-mode switch selecting the wron
 
 ## Metalio Plus Hungarian Edition MP3 preview
 
-The downstream `HU-METALIO-PLUS-093` build extends the experimental local MP3
+The downstream `HU-METALIO-PLUS-094` build extends the experimental local MP3
 player introduced in 061, only on the Metalio E-Ink4 Plus. Put MP3 files on the
 SD card (for example `/audiobooks/Book/01.mp3`) and open Audio from Home
 or select a track in the file browser. Playback initially uses the built-in speaker. The player displays elapsed

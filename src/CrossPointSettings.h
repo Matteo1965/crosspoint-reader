@@ -300,6 +300,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t headingSpacingPercent = 100;
   uint8_t headingSizePercent = 0;  // 0 = original
   uint8_t fixedDialogueSpacing = 0;
+  uint8_t widowOrphanControl = 0;
   int verticalReaderMargin() const { return screenMargin > 10 ? screenMargin - 10 : 0; }
   uint8_t paragraphIndentSpaces = 2;
   static constexpr uint8_t WORD_SPACING_MIN = 50;

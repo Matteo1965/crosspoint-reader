@@ -739,6 +739,7 @@ STR_LETTER_SPACING_OPTIMIZATION: "Letter Spacing Optimization"
 STR_OPTIMIZATION_THRESHOLD: "Optimization threshold"
 
 STR_FIXED_DIALOGUE_SPACING: "Fixed Dialogue Spacing"
+STR_WIDOW_ORPHAN_CONTROL: "Widow/orphan control"
 
 STR_INDENT_SMALL: "Small"
 

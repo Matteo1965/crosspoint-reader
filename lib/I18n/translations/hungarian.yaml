@@ -731,6 +731,7 @@ STR_LETTER_SPACING_OPTIMIZATION: "Betűköz-optimalizálás"
 STR_OPTIMIZATION_THRESHOLD: "Optimalizációs küszöb"
 
 STR_FIXED_DIALOGUE_SPACING: "Fix párbeszédköz"
+STR_WIDOW_ORPHAN_CONTROL: "Árva- és fattyúsorok"
 
 STR_INDENT_SMALL: "Kicsi"
 
