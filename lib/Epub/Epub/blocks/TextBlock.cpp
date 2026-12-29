@@ -9,6 +9,7 @@
 #include <Utf8.h>
 
 #include <cstring>
+#include <optional>
 #include <string_view>
 
 #include "../../../../src/fontIds.h"
@@ -18,26 +19,26 @@
 namespace {
 // Measure the painted right edge of the last glyph. The source returned by
 // getGlyphMetrics also supports vector/TTF fonts, not only SD .cpfont.
-int finalInkInset(const GfxRenderer& renderer, int fontId, const char* text,
-                  EpdFontFamily::Style style) {
+std::optional<int> finalInkInset(const GfxRenderer& renderer, int fontId, const char* text,
+                                 EpdFontFamily::Style style) {
   const auto it = renderer.getFontMap().find(fontId);
   if (it == renderer.getFontMap().end() || !text || !*text ||
-      style != EpdFontFamily::REGULAR) return -1;
+      !OpticalLineCorrection::isPlainFace(style)) return std::nullopt;
   const auto& font = it->second;
   const char* cursor = text;
   uint32_t last = 0;
   while (*cursor) {
     uint32_t cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&cursor));
-    if (!cp || utf8IsCombiningMark(cp) || BidiUtils::isTransparentMark(cp)) return -1;
+    if (!cp || utf8IsCombiningMark(cp) || BidiUtils::isTransparentMark(cp)) return std::nullopt;
     last = font.applyLigatures(cp, cursor, style);
   }
-  if (!OpticalLineCorrection::isLatinLetter(last) || !font.hasCodepoint(last, style)) return -1;
+  if (!OpticalLineCorrection::isLatinLetter(last) || !font.hasCodepoint(last, style)) return std::nullopt;
   EpdGlyph scratch;
   GlyphBitmapSource source;
   const EpdGlyph* glyph = font.getGlyphMetrics(last, scratch, style, &source);
-  if (!glyph || !source.font || glyph->width == 0 || glyph->height == 0) return -1;
+  if (!glyph || !source.font || glyph->width == 0 || glyph->height == 0) return std::nullopt;
   const uint8_t* bitmap = renderer.getGlyphBitmap(source, glyph);
-  if (!bitmap) return -1;
+  if (!bitmap) return std::nullopt;
   int rightmost = -1;
   for (int row = 0; row < glyph->height; ++row) {
     for (int col = 0; col < glyph->width; ++col) {
@@ -48,8 +49,8 @@ int finalInkInset(const GfxRenderer& renderer, int fontId, const char* text,
       if (ink) rightmost = std::max(rightmost, col);
     }
   }
-  if (rightmost < 0) return -1;
-  return std::max(0, fp4::toPixel(glyph->advanceX) - glyph->left - rightmost - 1);
+  if (rightmost < 0) return std::nullopt;
+  return fp4::toPixel(glyph->advanceX) - glyph->left - rightmost - 1;
 }
 } // namespace
 
@@ -287,13 +288,14 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
       numWords > 1 && !wordFontData) {
     const uint16_t last = numWords - 1;
     const auto style = wordStyle(last);
-    const int inset = finalInkInset(renderer, fontId, wordText(last), style);
-    if (inset >= 0) {
+    const auto inset = finalInkInset(renderer, fontId, wordText(last), style);
+    if (inset) {
       const int actualAdvance = renderer.getTextAdvanceX(
           fontId, laidOutWord(last), style, blockStyle.characterSpacing,
           BidiUtils::BidiBaseDir::LTR, GfxRenderer::TextMeasureMode::Rendered);
-      const int missing = opticalTargetRight - (xposArr[last] + actualAdvance - inset);
-      if (missing > 0 && missing <= OpticalLineCorrection::MAX_INK_CORRECTION_PX) {
+      const int missing = OpticalLineCorrection::missingInkPixels(opticalTargetRight, xposArr[last],
+                                                                 actualAdvance, *inset);
+      if (missing > 0) {
         for (uint16_t i = 1; i < numWords; ++i) opticalGapsCount += opticalGaps[i] != 0;
         if (opticalGapsCount) opticalExtra = missing;
       }

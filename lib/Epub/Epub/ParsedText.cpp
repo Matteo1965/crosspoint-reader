@@ -2209,24 +2209,29 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
   if (effectiveAlignment == CssTextAlign::Justify && !isLastLine &&
       !blockStyle.isRtl && !hasRtlWord && !hasComplexWord && !willReorder &&
       lineRubyTexts.empty() && lineLinks.empty() && !lineHasFocusSplit &&
-      lineWordCount > 1 && effectivePageWidth > 0 && effectivePageWidth <= UINT16_MAX) {
+      lineWordCount > 1 && effectivePageWidth > 0 && pageWidth <= UINT16_MAX) {
     bool eligible = true;
     opticalGaps.assign(lineWordCount, 0);
     int gaps = 0;
     for (size_t i = 0; i < lineWordCount; ++i) {
       const size_t logical = lastBreakAt + i;
-      if (getWordStyleAt(logical) != EpdFontFamily::REGULAR ||
+      if (!OpticalLineCorrection::isPlainFace(getWordStyleAt(logical)) ||
           wordFontId(logical, fontId) != fontId ||
           (wordStyles[logical] & TextBlock::DISCRETIONARY_HYPHEN_FLAG) ||
-          lineWords[i] == " ") { eligible = false; break; }
+          lineWords[i] == " ") {
+        eligible = false;
+        break;
+      }
       if (i > 0) {
-        // A fixed gap (and attached pieces inside its marker) cannot receive
-        // a pixel of right-edge closure. Keep all other eligibility rules.
-        if (fixedLineGap(i)) continue;
-        if (breakIndex == 0 && !paragraphStartEmitted && logical < fixedLeadingGap &&
-            continuesVec[logical] && !noSpaceBeforeVec[logical]) continue;
-        if (continuesVec[logical] || noSpaceBeforeVec[logical]) { eligible = false; break; }
-        opticalGaps[i] = 1; ++gaps;
+        // Preserve fixed dialogue/list gaps and attached style runs. Only
+        // ordinary inter-word spaces may receive pixels.
+        if (fixedLineGap(i) || continuesVec[logical]) continue;
+        if (noSpaceBeforeVec[logical]) {
+          eligible = false;
+          break;
+        }
+        opticalGaps[i] = 1;
+        ++gaps;
       }
     }
     if (!eligible || gaps != static_cast<int>(actualGapCount)) opticalGaps.clear();
@@ -2246,8 +2251,10 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
       return;
     }
     block->setShortHyphen(opticalMarginPixels != 0 && !blockStyle.isRtl && !hasRtlWord && !hasComplexWord);
-    if (!opticalGaps.empty()) block->setOpticalClosure(
-        static_cast<uint16_t>(effectivePageWidth), std::move(opticalGaps));
+    // Word positions include firstLineIndent, so the target is the full right margin.
+    if (!opticalGaps.empty()) {
+      block->setOpticalClosure(static_cast<uint16_t>(pageWidth), std::move(opticalGaps));
+    }
     block->setSpacingMasks(std::move(spacingMasks));
     processLine(std::move(block), lineVisibleOffset);
     return;

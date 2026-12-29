@@ -90,6 +90,14 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Hungarian Edition version 102
+
+Rebuilds completed and partial section caches so justified lines with mixed
+regular, italic and bold font faces receive optical right-edge closure
+(up to 12 pixels, increased from 8).
+The serialized structure, page-local word ordinals and saved reading positions
+are unchanged; the clipping layout signature is preserved.
+
 ### Hungarian Edition version 101
 
 Adds a `widowOrphanControl` boolean after `fixedDialogueSpacing`. Both
