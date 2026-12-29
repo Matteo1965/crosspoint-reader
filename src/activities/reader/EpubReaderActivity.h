@@ -27,6 +27,25 @@ class EpubReaderActivity final : public ReaderActivity {
   HalMemory::PsramBuffer grayPlanes;
   size_t grayPlaneCapacity = 0;
 #endif
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+  // One speculative page: BW and both AA planes, all in PSRAM.
+  HalMemory::PsramBuffer preparedTextPlanes;
+  size_t preparedTextBytes = 0;
+  bool preparedTextAttempted = false;
+  bool preparedTextReady = false;
+  bool preparedTextForwardTurn = false;
+  int preparedTextSpine = -1;
+  int preparedTextPage = -1;
+  int preparedTextTop = 0;
+  int preparedTextLeft = 0;
+  int preparedTextRight = 0;
+  int preparedTextBottom = 0;
+  uint32_t preparedTextLayout = 0;
+  uint8_t preparedTextOrientation = 0;
+  uint8_t preparedTextInkWeight = 0;
+  uint8_t preparedTextParagraphIndent = 0;
+  bool idlePrepareTextPage();
+#endif
   std::shared_ptr<Epub> epub;
   std::unique_ptr<Epub::SyncMetadata> vocabularyMetadata;
   std::unique_ptr<Section> section = nullptr;

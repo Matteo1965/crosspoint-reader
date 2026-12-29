@@ -10,6 +10,9 @@
 #if FREEINK_DEVICE_LILYGO
 #include <BoardT5S3.h>
 #endif
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+#include <MetalioEInk4PlusBoard.h>
+#endif
 
 // Global HalGPIO instance
 HalGPIO gpio;
@@ -159,6 +162,10 @@ bool HalGPIO::wasReleased(uint8_t buttonIndex) const { return inputMgr.wasReleas
 bool HalGPIO::wasAnyReleased() const { return inputMgr.wasAnyReleased(); }
 
 bool HalGPIO::rawInputActive() {
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  // The volume/page buttons are expander inputs, not direct GPIO pins.
+  if (BoardConfig::isMetalioEInk4Plus() && freeink::metalioplus::readPressedKeys()) return true;
+#endif
   if (inputMgr.isPowerButtonPhysicallyPressed()) return true;
   if (inputMgr.touchContactPending()) return true;
 #if FREEINK_DEVICE_LILYGO

@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <functional>
 #include <iterator>
 #include <limits>
@@ -531,6 +532,106 @@ bool EpubReaderActivity::backgroundBuildTick() {
   }
   return false;
 }
+
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+bool EpubReaderActivity::idlePrepareTextPage() {
+  RenderLock lock(RenderLock::Mode::Try);
+  if (!lock.ownsLock()) return false;
+  if (preparedTextReady) return true;  // No redundant glyph prewarm for this prepared page.
+  if (preparedTextAttempted || !section || section->isBuilding() || section->isPartial() ||
+      !renderer.hasFrameBuffer() || renderer.getRenderMode() != GfxRenderer::BW || renderer.grayPlanesAreAbsolute() ||
+      renderer.isGrayFrame() || pageBufferStale || overlay != Overlay::None || automaticPageTurnActive ||
+      !SETTINGS.textAntiAliasing || display.isInverted() || pagesUntilFullRefresh <= 1 || forcedRefreshPending ||
+      CLIPPINGS.hasClippings() || searchHighlight || footnoteDepth || lastRenderCompleteMs == 0 ||
+      millis() - lastRenderCompleteMs < 500UL || pendingManualTurn != 0 ||
+      preparedTextSpine != currentSpineIndex || preparedTextPage != section->currentPage + 1 ||
+      preparedTextPage >= section->pageCount || preparedTextOrientation != SETTINGS.orientation ||
+      preparedTextInkWeight != SETTINGS.readerInkWeight) {
+    return false;
+  }
+  const auto currentSpec = SETTINGS.readerRenderSpec(buildViewportWidth, buildViewportHeight);
+  if (preparedTextParagraphIndent != currentSpec.paragraphIndentSpaces ||
+      preparedTextLayout != readerRenderSpecSignature(currentSpec)) return false;
+  const auto grayscale = renderer.grayscaleCapabilities();
+  if (!grayscale.stripUploads || grayscale.base != HalDisplay::GrayscaleBase::Combined) return false;
+  const auto inputPending = [this] {
+    float x = 0, y = 0;
+    return gpio.rawInputActive() || anyButtonPressed() || mappedInput.hasRemoteClick() ||
+           (gpio.hasTouch() && gpio.isTouchHeldAt(x, y));
+  };
+  if (inputPending()) return false;
+  const auto heap = HalMemory::getInternalHeap();
+  if (heap.freeBytes <= RENDER_MIN_FREE_HEAP || heap.largestBlockBytes <= BACKGROUND_BUILD_MIN_MAX_ALLOC) return false;
+
+  preparedTextAttempted = true;
+  preparedTextReady = false;
+  const HalPowerManager::Lock powerLock;
+  const auto start = millis();
+  auto page = section->loadPage(preparedTextPage);
+  if (inputPending() || !page || page->elements.empty() ||
+      !std::all_of(page->elements.begin(), page->elements.end(),
+                   [](const auto& element) { return element && element->getTag() == TAG_PageLine; })) {
+    return false;
+  }
+
+  const size_t bytes = renderer.getBufferSize();
+  const int height = renderer.getDisplayHeight();
+  if (bytes != static_cast<size_t>(renderer.getDisplayWidthBytes()) * height) return false;
+  if (!preparedTextPlanes || preparedTextBytes != bytes) {
+    preparedTextPlanes.reset();
+    preparedTextBytes = 0;
+    // Leave room for fonts, the ordinary gray planes, and child activities.
+    constexpr size_t PSRAM_HEADROOM = 512 * 1024;
+    const auto psram = HalMemory::getPsramHeap();
+    if (psram.freeBytes < 3 * bytes + PSRAM_HEADROOM || psram.largestBlockBytes < 3 * bytes) return false;
+    preparedTextPlanes = HalMemory::allocatePsram(3 * bytes);
+    if (!preparedTextPlanes) return false;
+    preparedTextBytes = bytes;
+  }
+
+  auto* fcm = renderer.getFontCacheManager();
+  if (!fcm) return false;
+  const int fontId = SETTINGS.getReaderFontId();
+  // Only PageLine elements are admitted. Their order exactly matches Page::render().
+  const auto drawLines = [&] {
+    for (const auto& element : page->elements) {
+      if (inputPending()) return false;
+      element->render(renderer, fontId, preparedTextLeft, preparedTextTop);
+    }
+    return !inputPending();
+  };
+  uint8_t* const bw = preparedTextPlanes.get();
+  uint8_t* const lsb = bw + bytes;
+  uint8_t* const msb = lsb + bytes;
+  // Even the font scan targets scratch: non-glyph geometry must not touch the live page.
+  {
+    auto scope = fcm->createPrewarmScope();
+    renderer.beginStripTarget(bw, 0, height);
+    const bool scanned = drawLines();
+    renderer.endStripTarget();
+    if (!scanned || !scope.endScanAndPrewarm()) return false;
+  }
+  if (inputPending()) return false;
+
+  renderer.beginStripTarget(bw, 0, height);
+  renderer.clearScreen();
+  const bool bwReady = drawLines();
+  renderer.endStripTarget();
+  if (!bwReady) return false;
+
+  renderer.setRenderMode(GfxRenderer::GRAYSCALE_LSB);
+  renderer.beginGrayPairTarget(lsb, msb, height);
+  renderer.clearScreen(0x00);
+  const bool grayReady = drawLines();
+  renderer.endStripTarget();
+  renderer.setRenderMode(GfxRenderer::BW);
+  if (!grayReady) return false;
+
+  preparedTextReady = true;
+  LOG_INF("ERS", "Prepared text page %d: %lums", preparedTextPage, millis() - start);
+  return true;
+}
+#endif
 
 void EpubReaderActivity::idlePrewarmTick() {
   RenderLock lock(RenderLock::Mode::Try);
@@ -1196,6 +1297,9 @@ void EpubReaderActivity::loop() {
   if (!prevTriggered && !nextTriggered) {
     // Nothing to act on in this frame: build more of the chapter or prewarm ahead.
     if (!backgroundBuildTick()) {
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+      if (idlePrepareTextPage()) return;
+#endif
       idlePrewarmTick();
     }
     return;
@@ -1694,6 +1798,10 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
   {
     RenderLock lock;
     clearDeferredReposition();
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+    preparedTextForwardTurn = isForwardTurn && section && !section->isBuilding() &&
+                              section->currentPage + 1 < section->pageCount;
+#endif
   }
   if (isForwardTurn) {
     if (section->currentPage < section->pageCount - 1 || section->isBuilding()) {
@@ -1867,6 +1975,18 @@ bool EpubReaderActivity::skipLoopDelay() {
 }
 
 void EpubReaderActivity::renderBook() {
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+  struct PreparedTextRenderGuard {
+    EpubReaderActivity& reader;
+    ~PreparedTextRenderGuard() {
+      reader.preparedTextReady = false;
+      reader.preparedTextForwardTurn = false;
+    }
+  } preparedTextRenderGuard{*this};
+  preparedTextAttempted = false;
+  if (!section) preparedTextReady = false;
+  lastRenderCompleteMs = 0;
+#endif
   currentPageLinks.clear();
   if (!epub) return;
   // A radio start in flight takes ~50 KB while the stack comes up: the page waits for it rather than
@@ -2206,6 +2326,18 @@ void EpubReaderActivity::renderBook() {
     renderContents(std::move(p), orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft);
     LOG_DBG("ERS", "Rendered page in %dms", millis() - start);
     lastRenderCompleteMs = millis();
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+    preparedTextSpine = currentSpineIndex;
+    preparedTextPage = section->currentPage + 1;
+    preparedTextTop = orientedMarginTop;
+    preparedTextLeft = orientedMarginLeft;
+    preparedTextRight = orientedMarginRight;
+    preparedTextBottom = orientedMarginBottom;
+    preparedTextLayout = readerRenderSpecSignature(renderSpec);
+    preparedTextOrientation = SETTINGS.orientation;
+    preparedTextInkWeight = SETTINGS.readerInkWeight;
+    preparedTextParagraphIndent = renderSpec.paragraphIndentSpaces;
+#endif
     markPageRendered();
   }
 
@@ -2338,6 +2470,47 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   const auto t0 = millis();
   const int fontId = SETTINGS.getReaderFontId();
   ImageBlock::clearRenderFailures();
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+  const auto preparedGray = renderer.grayscaleCapabilities();
+  const auto currentSpec = SETTINGS.readerRenderSpec(buildViewportWidth, buildViewportHeight);
+  if (preparedTextReady && preparedTextForwardTurn && preparedTextPlanes &&
+      preparedTextBytes == renderer.getBufferSize() && section && !section->isBuilding() && !section->isPartial() &&
+      preparedTextSpine == currentSpineIndex && preparedTextPage == section->currentPage &&
+      preparedTextTop == orientedMarginTop && preparedTextLeft == orientedMarginLeft &&
+      preparedTextRight == orientedMarginRight && preparedTextBottom == orientedMarginBottom &&
+      preparedTextOrientation == SETTINGS.orientation && preparedTextInkWeight == SETTINGS.readerInkWeight &&
+      preparedTextParagraphIndent == currentSpec.paragraphIndentSpaces &&
+      preparedTextLayout == readerRenderSpecSignature(currentSpec) &&
+      SETTINGS.textAntiAliasing && renderer.getRenderMode() == GfxRenderer::BW && !renderer.grayPlanesAreAbsolute() &&
+      !renderer.isGrayFrame() && !display.isInverted() && !automaticPageTurnActive && overlay == Overlay::None &&
+      !CLIPPINGS.hasClippings() && !searchHighlight && !footnoteDepth && !page->elements.empty() &&
+      std::all_of(page->elements.begin(), page->elements.end(),
+                  [](const auto& element) { return element && element->getTag() == TAG_PageLine; }) &&
+      !forcedRefreshPending && pagesUntilFullRefresh > 1 && preparedGray.stripUploads &&
+      preparedGray.base == HalDisplay::GrayscaleBase::Combined) {
+    const auto* bw = preparedTextPlanes.get();
+    const auto* lsb = bw + preparedTextBytes;
+    const auto* msb = lsb + preparedTextBytes;
+    // The status bar and bookmark marker are always composed for the actual turn.
+    auto* fcm = renderer.getFontCacheManager();
+    if (fcm) {
+      auto scope = fcm->createPrewarmScope();
+      renderStatusBar();
+      scope.endScanAndPrewarm();
+    }
+    std::memcpy(renderer.getFrameBuffer(), bw, preparedTextBytes);
+    renderStatusBar();
+    display.setOverlayFullTone(false);
+    ReaderUtils::displayBaseWithRefreshCycle(renderer, pagesUntilFullRefresh);
+    renderer.waitRefreshComplete();
+    renderer.writeGrayscalePlaneStrip(true, lsb, 0, renderer.getDisplayHeight());
+    renderer.writeGrayscalePlaneStrip(false, msb, 0, renderer.getDisplayHeight());
+    renderer.displayGrayBuffer();
+    renderer.cleanupGrayscaleWithFrameBuffer();
+    LOG_INF("ERS", "Prepared text turn: page=%d total=%lums", section->currentPage, millis() - t0);
+    return;
+  }
+#endif
 
   struct PxcSlotGuard {
     ~PxcSlotGuard() { ImageBlock::releaseRenderCache(); }

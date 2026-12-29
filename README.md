@@ -207,6 +207,17 @@ Heading spacing follows the user setting in Off and Partial; Full retains publis
 The stored publisher font preference applies in Full only. The image cache keys
 include the source path hash to prevent a styling-mode switch selecting the wrong image.
 
+## Metalio Plus Hungarian Edition experimental page preparation
+
+From `HU-METALIO-PLUS-095`, completed EPUB chapters can prepare the next
+ordinary text page's black/white and two anti-aliasing planes during idle
+reading. The scratch buffers reside in PSRAM and do not touch the live display.
+The actual forward turn draws its current status and bookmark and uses the
+existing combined EPD refresh. Illustrated or highlighted pages, night mode,
+backward turns, cleanup refreshes and memory or input interruptions use the
+ordinary rendering path. Native EPDiy frame packing is not yet prepared ahead.
+Device testing is needed to quantify latency and power use.
+
 ## Metalio Plus Hungarian Edition MP3 preview
 
 The downstream `HU-METALIO-PLUS-094` build extends the experimental local MP3
