@@ -32,7 +32,13 @@ class EpubReaderActivity final : public ReaderActivity {
   HalMemory::PsramBuffer preparedTextPlanes;
   size_t preparedTextBytes = 0;
   bool preparedTextAttempted = false;
-  bool preparedTextReady = false;
+  struct PreparedTextMetadata {
+    uint32_t visibleTextOffset = 0;
+    std::vector<FootnoteEntry> footnotes;
+    std::vector<PageLink> links;
+  };
+  // Engaged only after all three planes and the page metadata are ready.
+  std::optional<PreparedTextMetadata> preparedTextMetadata;
   bool preparedTextForwardTurn = false;
   int preparedTextSpine = -1;
   int preparedTextPage = -1;
@@ -45,6 +51,8 @@ class EpubReaderActivity final : public ReaderActivity {
   uint8_t preparedTextInkWeight = 0;
   uint8_t preparedTextParagraphIndent = 0;
   bool idlePrepareTextPage();
+  bool canUsePreparedTextPage(int top, int right, int bottom, int left) const;
+  void renderPreparedTextPage();
 #endif
   std::shared_ptr<Epub> epub;
   std::unique_ptr<Epub::SyncMetadata> vocabularyMetadata;

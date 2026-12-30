@@ -386,6 +386,10 @@ void EpubReaderActivity::openTextSettings(const bool returnToReaderMenu) {
   mappedInput.resetHomeButtonInput();
   {
     RenderLock lock;
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+    preparedTextMetadata.reset();
+    preparedTextAttempted = true;
+#endif
     settleOverlayRefresh();
     overlay = Overlay::None;
     overlayPopup.dismiss();
@@ -406,6 +410,13 @@ void EpubReaderActivity::openTextSettings(const bool returnToReaderMenu) {
 
 void EpubReaderActivity::openReaderMenu() {
   pendingManualTurn = 0;
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+  {
+    RenderLock lock;
+    preparedTextMetadata.reset();
+    preparedTextAttempted = true;
+  }
+#endif
   if (usesToolbarMenu()) {
     // Reached from a child activity's result handler (footnotes, bookmarks,
     // go-to-percent... cancelled back to the menu), so the framebuffer holds
@@ -537,7 +548,7 @@ bool EpubReaderActivity::backgroundBuildTick() {
 bool EpubReaderActivity::idlePrepareTextPage() {
   RenderLock lock(RenderLock::Mode::Try);
   if (!lock.ownsLock()) return false;
-  if (preparedTextReady) return true;  // No redundant glyph prewarm for this prepared page.
+  if (preparedTextMetadata) return true;  // No redundant glyph prewarm for this prepared page.
   if (preparedTextAttempted || !section || section->isBuilding() || section->isPartial() ||
       !renderer.hasFrameBuffer() || renderer.getRenderMode() != GfxRenderer::BW || renderer.grayPlanesAreAbsolute() ||
       renderer.isGrayFrame() || pageBufferStale || overlay != Overlay::None || automaticPageTurnActive ||
@@ -564,7 +575,7 @@ bool EpubReaderActivity::idlePrepareTextPage() {
   if (heap.freeBytes <= RENDER_MIN_FREE_HEAP || heap.largestBlockBytes <= BACKGROUND_BUILD_MIN_MAX_ALLOC) return false;
 
   preparedTextAttempted = true;
-  preparedTextReady = false;
+  preparedTextMetadata.reset();
   const HalPowerManager::Lock powerLock;
   const auto start = millis();
   auto page = section->loadPage(preparedTextPage);
@@ -629,7 +640,16 @@ bool EpubReaderActivity::idlePrepareTextPage() {
   renderer.setRenderMode(GfxRenderer::BW);
   if (!grayReady) return false;
 
-  preparedTextReady = true;
+  // Transfer the already-loaded metadata without retaining the text blocks or allocating a second copy.
+  preparedTextMetadata.emplace(PreparedTextMetadata{page->visibleTextOffset, std::move(page->footnotes),
+                                                     std::move(page->links)});
+  page.reset();
+  const auto remainingHeap = HalMemory::getInternalHeap();
+  if (remainingHeap.freeBytes <= RENDER_MIN_FREE_HEAP ||
+      remainingHeap.largestBlockBytes <= BACKGROUND_BUILD_MIN_MAX_ALLOC) {
+    preparedTextMetadata.reset();
+    return false;
+  }
   LOG_INF("ERS", "Prepared text page %d: SD=%lums total=%lums", preparedTextPage, sdLoadMs, millis() - start);
   return true;
 }
@@ -720,7 +740,7 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
   // Selection can add or remove a clipping, including one on the next page.
   {
     RenderLock lock;
-    preparedTextReady = false;
+    preparedTextMetadata.reset();
     preparedTextAttempted = true;
   }
 #endif
@@ -878,6 +898,13 @@ void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
     requestUpdate();
     return;
   }
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+  {
+    RenderLock lock;
+    preparedTextMetadata.reset();
+    preparedTextAttempted = true;
+  }
+#endif
   if (currentPageFootnotes.size() == 1) {
     navigateToHref(currentPageFootnotes[0].href, true);
     return;
@@ -926,7 +953,7 @@ void EpubReaderActivity::openClippings() {
   // The list can delete a clipping before returning to the reader.
   {
     RenderLock lock;
-    preparedTextReady = false;
+    preparedTextMetadata.reset();
     preparedTextAttempted = true;
   }
 #endif
@@ -1695,6 +1722,13 @@ unsigned long EpubReaderActivity::confirmLongPressThreshold() const {
 }
 
 bool EpubReaderActivity::launchKOReaderSync() {
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+  {
+    RenderLock lock;
+    preparedTextMetadata.reset();
+    preparedTextAttempted = true;
+  }
+#endif
   flushReaderSession();
 
   // Without a KOReader server the sync activity only brings the device online
@@ -1997,12 +2031,15 @@ void EpubReaderActivity::renderBook() {
   struct PreparedTextRenderGuard {
     EpubReaderActivity& reader;
     ~PreparedTextRenderGuard() {
-      reader.preparedTextReady = false;
+      reader.preparedTextMetadata.reset();
       reader.preparedTextForwardTurn = false;
     }
   } preparedTextRenderGuard{*this};
   preparedTextAttempted = false;
-  if (!section) preparedTextReady = false;
+  if (!section || !preparedTextForwardTurn || preparedTextSpine != currentSpineIndex ||
+      preparedTextPage != section->currentPage) {
+    preparedTextMetadata.reset();
+  }
   lastRenderCompleteMs = 0;
 #endif
   currentPageLinks.clear();
@@ -2311,43 +2348,59 @@ void EpubReaderActivity::renderBook() {
   updateBookmarkFlag();
 
   {
+    auto start = millis();
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
-    const auto sdLoadStart = millis();
+    if (canUsePreparedTextPage(orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft)) {
+      currentPageVisibleOffset = preparedTextMetadata->visibleTextOffset;
+      currentPageFootnotes = std::move(preparedTextMetadata->footnotes);
+      currentPageLinks = std::move(preparedTextMetadata->links);
+      preparedTextMetadata.reset();
+      pageLoadRetryCount = 0;
+      currentPageLinkMarginLeft = orientedMarginLeft;
+      currentPageLinkMarginTop = orientedMarginTop;
+      LOG_INF("ERS", "Page %d SD load: skipped (prepared)", section->currentPage);
+      start = millis();
+      renderPreparedTextPage();
+    } else
 #endif
-    auto p = section->loadPage(section->currentPage);
+    {
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
-    LOG_INF("ERS", "Page %d SD load: %lums", section->currentPage, millis() - sdLoadStart);
+      preparedTextMetadata.reset();
+      const auto sdLoadStart = millis();
 #endif
-    if (!p) {
-      LOG_ERR("ERS", "Failed to load page from SD - clearing section cache");
-      automaticPageTurnActive = false;
-      const bool giveUp = ++pageLoadRetryCount > MAX_PAGE_LOAD_RETRIES;
-      section->abandonBuild();
-      section->clearCache();
-      section.reset();
-      if (giveUp) {
-        LOG_ERR("ERS", "Page load retry limit reached, aborting");
-        pageLoadRetryCount = 0;
-        renderer.clearScreen();
-        renderer.drawCenteredText(UI_12_FONT_ID, 300, tr(STR_PAGE_LOAD_ERROR), true, EpdFontFamily::BOLD);
-        renderer.displayBuffer();
+      auto p = section->loadPage(section->currentPage);
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+      LOG_INF("ERS", "Page %d SD load: %lums", section->currentPage, millis() - sdLoadStart);
+#endif
+      if (!p) {
+        LOG_ERR("ERS", "Failed to load page from SD - clearing section cache");
+        automaticPageTurnActive = false;
+        const bool giveUp = ++pageLoadRetryCount > MAX_PAGE_LOAD_RETRIES;
+        section->abandonBuild();
+        section->clearCache();
+        section.reset();
+        if (giveUp) {
+          LOG_ERR("ERS", "Page load retry limit reached, aborting");
+          pageLoadRetryCount = 0;
+          renderer.clearScreen();
+          renderer.drawCenteredText(UI_12_FONT_ID, 300, tr(STR_PAGE_LOAD_ERROR), true, EpdFontFamily::BOLD);
+          renderer.displayBuffer();
+          showPendingSyncSaveError();
+          return;
+        }
+        requestUpdate();
         showPendingSyncSaveError();
         return;
       }
-      requestUpdate();
-      showPendingSyncSaveError();
-      return;
+      currentPageVisibleOffset = p->visibleTextOffset;
+      currentPageFootnotes = std::move(p->footnotes);
+      currentPageLinks = std::move(p->links);
+      pageLoadRetryCount = 0;
+      currentPageLinkMarginLeft = orientedMarginLeft;
+      currentPageLinkMarginTop = orientedMarginTop;
+      start = millis();
+      renderContents(std::move(p), orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft);
     }
-    pageLoadRetryCount = 0;
-
-    currentPageVisibleOffset = p->visibleTextOffset;
-    currentPageFootnotes = std::move(p->footnotes);
-    currentPageLinks = std::move(p->links);
-    currentPageLinkMarginLeft = orientedMarginLeft;
-    currentPageLinkMarginTop = orientedMarginTop;
-
-    const auto start = millis();
-    renderContents(std::move(p), orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft);
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
     LOG_INF("ERS", "Page %d render: %lums", section->currentPage, millis() - start);
 #else
@@ -2491,6 +2544,52 @@ void EpubReaderActivity::rememberCurrentContentOffset() {
   }
 }
 
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+bool EpubReaderActivity::canUsePreparedTextPage(const int top, const int right, const int bottom, const int left) const {
+  const auto preparedGray = renderer.grayscaleCapabilities();
+  const auto currentSpec = SETTINGS.readerRenderSpec(buildViewportWidth, buildViewportHeight);
+  return preparedTextMetadata && preparedTextForwardTurn && preparedTextPlanes &&
+      preparedTextBytes == renderer.getBufferSize() && section && !section->isBuilding() && !section->isPartial() &&
+      preparedTextSpine == currentSpineIndex && preparedTextPage == section->currentPage &&
+      preparedTextTop == top && preparedTextLeft == left &&
+      preparedTextRight == right && preparedTextBottom == bottom &&
+      preparedTextOrientation == SETTINGS.orientation && preparedTextInkWeight == SETTINGS.readerInkWeight &&
+      preparedTextParagraphIndent == currentSpec.paragraphIndentSpaces &&
+      preparedTextLayout == readerRenderSpecSignature(currentSpec) &&
+      SETTINGS.textAntiAliasing && renderer.getRenderMode() == GfxRenderer::BW && !renderer.grayPlanesAreAbsolute() &&
+      !renderer.isGrayFrame() && !display.isInverted() && !automaticPageTurnActive && overlay == Overlay::None &&
+      !searchHighlight && !footnoteDepth && renderer.hasFrameBuffer() &&
+      !forcedRefreshPending && pagesUntilFullRefresh > 1 && preparedGray.stripUploads &&
+      preparedGray.base == HalDisplay::GrayscaleBase::Combined;
+}
+
+void EpubReaderActivity::renderPreparedTextPage() {
+  const ReaderUtils::ReaderRefreshScope readerRefresh;
+  const auto t0 = millis();
+  ImageBlock::clearRenderFailures();
+  const auto* bw = preparedTextPlanes.get();
+  const auto* lsb = bw + preparedTextBytes;
+  const auto* msb = lsb + preparedTextBytes;
+  // The status bar and bookmark marker are always composed for the actual turn.
+  auto* fcm = renderer.getFontCacheManager();
+  if (fcm) {
+    auto scope = fcm->createPrewarmScope();
+    renderStatusBar();
+    scope.endScanAndPrewarm();
+  }
+  std::memcpy(renderer.getFrameBuffer(), bw, preparedTextBytes);
+  renderStatusBar();
+  display.setOverlayFullTone(false);
+  ReaderUtils::displayBaseWithRefreshCycle(renderer, pagesUntilFullRefresh);
+  renderer.waitRefreshComplete();
+  renderer.writeGrayscalePlaneStrip(true, lsb, 0, renderer.getDisplayHeight());
+  renderer.writeGrayscalePlaneStrip(false, msb, 0, renderer.getDisplayHeight());
+  renderer.displayGrayBuffer();
+  renderer.cleanupGrayscaleWithFrameBuffer();
+  LOG_INF("ERS", "Prepared text turn: page=%d total=%lums", section->currentPage, millis() - t0);
+}
+#endif
+
 void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int orientedMarginTop,
                                         const int orientedMarginRight, const int orientedMarginBottom,
                                         const int orientedMarginLeft) {
@@ -2498,48 +2597,6 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   const auto t0 = millis();
   const int fontId = SETTINGS.getReaderFontId();
   ImageBlock::clearRenderFailures();
-#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
-  const auto preparedGray = renderer.grayscaleCapabilities();
-  const auto currentSpec = SETTINGS.readerRenderSpec(buildViewportWidth, buildViewportHeight);
-  if (preparedTextReady && preparedTextForwardTurn && preparedTextPlanes &&
-      preparedTextBytes == renderer.getBufferSize() && section && !section->isBuilding() && !section->isPartial() &&
-      preparedTextSpine == currentSpineIndex && preparedTextPage == section->currentPage &&
-      preparedTextTop == orientedMarginTop && preparedTextLeft == orientedMarginLeft &&
-      preparedTextRight == orientedMarginRight && preparedTextBottom == orientedMarginBottom &&
-      preparedTextOrientation == SETTINGS.orientation && preparedTextInkWeight == SETTINGS.readerInkWeight &&
-      preparedTextParagraphIndent == currentSpec.paragraphIndentSpaces &&
-      preparedTextLayout == readerRenderSpecSignature(currentSpec) &&
-      SETTINGS.textAntiAliasing && renderer.getRenderMode() == GfxRenderer::BW && !renderer.grayPlanesAreAbsolute() &&
-      !renderer.isGrayFrame() && !display.isInverted() && !automaticPageTurnActive && overlay == Overlay::None &&
-      !searchHighlight && !footnoteDepth && !page->elements.empty() &&
-      std::all_of(page->elements.begin(), page->elements.end(),
-                  [](const auto& element) { return element && element->getTag() == TAG_PageLine; }) &&
-      !forcedRefreshPending && pagesUntilFullRefresh > 1 && preparedGray.stripUploads &&
-      preparedGray.base == HalDisplay::GrayscaleBase::Combined) {
-    const auto* bw = preparedTextPlanes.get();
-    const auto* lsb = bw + preparedTextBytes;
-    const auto* msb = lsb + preparedTextBytes;
-    // The status bar and bookmark marker are always composed for the actual turn.
-    auto* fcm = renderer.getFontCacheManager();
-    if (fcm) {
-      auto scope = fcm->createPrewarmScope();
-      renderStatusBar();
-      scope.endScanAndPrewarm();
-    }
-    std::memcpy(renderer.getFrameBuffer(), bw, preparedTextBytes);
-    renderStatusBar();
-    display.setOverlayFullTone(false);
-    ReaderUtils::displayBaseWithRefreshCycle(renderer, pagesUntilFullRefresh);
-    renderer.waitRefreshComplete();
-    renderer.writeGrayscalePlaneStrip(true, lsb, 0, renderer.getDisplayHeight());
-    renderer.writeGrayscalePlaneStrip(false, msb, 0, renderer.getDisplayHeight());
-    renderer.displayGrayBuffer();
-    renderer.cleanupGrayscaleWithFrameBuffer();
-    LOG_INF("ERS", "Prepared text turn: page=%d total=%lums", section->currentPage, millis() - t0);
-    return;
-  }
-#endif
-
   struct PxcSlotGuard {
     ~PxcSlotGuard() { ImageBlock::releaseRenderCache(); }
   } pxcSlotGuard;
@@ -3133,6 +3190,13 @@ void EpubReaderActivity::settleOverlayRefresh() {
 
 void EpubReaderActivity::openOverlay(Overlay target) {
   mappedInput.resetHomeButtonInput();
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+  {
+    RenderLock lock;
+    preparedTextMetadata.reset();
+    preparedTextAttempted = true;
+  }
+#endif
   const Overlay previous = overlay;
   const uint32_t paintsBefore = overlayPaintsAfterRender.load();
   if (!toolbarUi) toolbarUi = std::make_unique<ReaderToolbarUi>(renderer);
