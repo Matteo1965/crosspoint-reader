@@ -210,8 +210,16 @@ struct HungarianCompoundStemRule {
 };
 
 static constexpr HungarianCompoundStemRule kHungarianCompoundStemRules[] = {
-    {U"meg", U"gyull"},       {U"meg", U"gyón"},         {U"meg", U"győz"},
-    {U"meg", U"gyaláz"},      {U"meg", U"gyújt"},      {U"kis", U"szék"},         {U"kis", U"szoba"},
+    // A real meg + gy boundary must not be reconstructed as a doubled gy.
+    {U"meg", U"gyaláz"},      {U"meg", U"gyámol"},      {U"meg", U"gyanús"},
+    {U"meg", U"gyarap"},      {U"meg", U"gyászol"},     {U"meg", U"gyáv"},
+    {U"meg", U"gyeng"},       {U"meg", U"gyepál"},      {U"meg", U"gyilkol"},
+    {U"meg", U"gyógy"},       {U"meg", U"gyomlál"},     {U"meg", U"gyón"},
+    {U"meg", U"gyors"},       {U"meg", U"gyökerez"},    {U"meg", U"gyömöszöl"},
+    {U"meg", U"gyötör"},      {U"meg", U"gyötr"},       {U"meg", U"győz"},
+    {U"meg", U"gyújt"},       {U"meg", U"gyull"},       {U"meg", U"gyúr"},
+    {U"meg", U"gyűjt"},       {U"meg", U"gyűl"},        {U"meg", U"gyűr"},
+    {U"kis", U"szék"},         {U"kis", U"szoba"},
     {U"kis", U"szekrény"},    {U"ruhás", U"szekrény"},   {U"vas", U"szeg"},
     {U"cipős", U"szekrény"},  {U"hús", U"szelet"},      {U"ideg", U"gyógyász"},
     {U"gyors", U"szolgálat"}, {U"okos", U"szemüveg"},    {U"nyolc", U"csillag"},

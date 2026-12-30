@@ -115,7 +115,8 @@ namespace {
 // v100: heading spacing before and improved page-break carry.
 // v101: optional widow/orphan control.
 // v102: optical right-edge closure for mixed plain font faces.
-constexpr uint8_t SECTION_FILE_VERSION = 102;
+// v103: expand Hungarian meg + gy compound stem protection.
+constexpr uint8_t SECTION_FILE_VERSION = 103;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects

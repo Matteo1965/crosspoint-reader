@@ -232,8 +232,20 @@ TEST(HungarianHyphenation, Cphun224CompoundGuards) {
   using Replacement = Hyphenator::Replacement;
   // A compound boundary after "meg" is real; it must not be rewritten as
   // the doubled "ggy" consonant (megy-győzzék is wrong).
-  for (const auto& word : {"meggyőz", "meggyőzzék", "meggyull", "meggyón",
-                           "meggyújt", "meggyújtotta", "meggyújtották"}) {
+  for (const auto& word : {"meggyaláz", "meggyalázta", "meggyámolít", "meggyámolította",
+                           "meggyanúsít", "meggyanúsították", "meggyarapít", "meggyarapodik",
+                           "meggyászol", "meggyászolta", "meggyávul", "meggyávult",
+                           "meggyengít", "meggyengül", "meggyengítette", "meggyepál", "meggyepálta",
+                           "meggyilkol", "meggyilkolta", "meggyilkolták", "meggyilkolásával",
+                           "Meggyilkolásának", "meggyógyít", "meggyógyul", "meggyógyította",
+                           "meggyomlál", "meggyomlálta", "meggyón", "meggyónta",
+                           "meggyorsít", "meggyorsul", "meggyorsította", "meggyökerezik",
+                           "meggyökerezett", "meggyömöszöl", "meggyömöszölte", "meggyötör",
+                           "meggyötört", "meggyötrődik", "meggyőz", "meggyőzzék", "meggyőző",
+                           "meggyőződés", "meggyőzhető", "meggyújt", "meggyújtotta", "meggyújtották",
+                           "meggyullad", "meggyulladt", "meggyúr", "meggyúrta", "meggyűjt",
+                           "meggyűjtötte", "meggyűlik", "meggyűlt", "meggyűlöl", "meggyűlölte",
+                           "meggyűr", "meggyűrődik"}) {
     const auto breaks = Hyphenator::breakOffsetsForLanguageExtended(word, false, "hu");
     const auto boundary = std::find_if(breaks.begin(), breaks.end(),
                                       [](const auto& b) { return b.byteOffset == 3; });
@@ -246,10 +258,12 @@ TEST(HungarianHyphenation, Cphun224CompoundGuards) {
     })) << word;
   }
   // Real geminate multigraphs retain their extended reconstruction rule.
-  const auto meggyes = Hyphenator::breakOffsetsForLanguageExtended("meggyes", false, "hu");
-  EXPECT_TRUE(std::any_of(meggyes.begin(), meggyes.end(), [](const auto& b) {
-    return b.byteOffset == 3 && b.replacement == Replacement::AppendY;
-  }));
+  for (const auto* word : {"meggyes", "meggyet", "meggyek"}) {
+    const auto breaks = Hyphenator::breakOffsetsForLanguageExtended(word, false, "hu");
+    EXPECT_TRUE(std::any_of(breaks.begin(), breaks.end(), [](const auto& b) {
+      return b.byteOffset == 3 && b.replacement == Replacement::AppendY;
+    })) << word;
+  }
 }
 
 TEST(HungarianHyphenation, NumeralCompoundNyBoundary) {

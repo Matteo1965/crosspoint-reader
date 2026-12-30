@@ -90,6 +90,14 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Hungarian Edition version 103
+
+Rebuilds completed and partial section caches for expanded Hungarian `meg` +
+`gy` compound-boundary exceptions. The serialized structure and saved reading
+positions are retained. The clipping layout signature changes to prevent stale
+page-local word ranges from being applied after reflow; source-offset anchors
+remain usable.
+
 ### Hungarian Edition version 102
 
 Rebuilds completed and partial section caches so justified lines with mixed
