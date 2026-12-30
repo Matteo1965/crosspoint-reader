@@ -542,7 +542,7 @@ bool EpubReaderActivity::idlePrepareTextPage() {
       !renderer.hasFrameBuffer() || renderer.getRenderMode() != GfxRenderer::BW || renderer.grayPlanesAreAbsolute() ||
       renderer.isGrayFrame() || pageBufferStale || overlay != Overlay::None || automaticPageTurnActive ||
       !SETTINGS.textAntiAliasing || display.isInverted() || pagesUntilFullRefresh <= 1 || forcedRefreshPending ||
-      CLIPPINGS.hasClippings() || searchHighlight || footnoteDepth || lastRenderCompleteMs == 0 ||
+      searchHighlight || footnoteDepth || lastRenderCompleteMs == 0 ||
       millis() - lastRenderCompleteMs < 500UL || pendingManualTurn != 0 ||
       preparedTextSpine != currentSpineIndex || preparedTextPage != section->currentPage + 1 ||
       preparedTextPage >= section->pageCount || preparedTextOrientation != SETTINGS.orientation ||
@@ -568,6 +568,7 @@ bool EpubReaderActivity::idlePrepareTextPage() {
   const HalPowerManager::Lock powerLock;
   const auto start = millis();
   auto page = section->loadPage(preparedTextPage);
+  const auto sdLoadMs = millis() - start;
   if (inputPending() || !page || page->elements.empty() ||
       !std::all_of(page->elements.begin(), page->elements.end(),
                    [](const auto& element) { return element && element->getTag() == TAG_PageLine; })) {
@@ -615,6 +616,7 @@ bool EpubReaderActivity::idlePrepareTextPage() {
 
   renderer.beginStripTarget(bw, 0, height);
   renderer.clearScreen();
+  drawClippingHighlights(*page, fontId, preparedTextTop, preparedTextLeft, preparedTextPage);
   const bool bwReady = drawLines();
   renderer.endStripTarget();
   if (!bwReady) return false;
@@ -628,7 +630,7 @@ bool EpubReaderActivity::idlePrepareTextPage() {
   if (!grayReady) return false;
 
   preparedTextReady = true;
-  LOG_INF("ERS", "Prepared text page %d: %lums", preparedTextPage, millis() - start);
+  LOG_INF("ERS", "Prepared text page %d: SD=%lums total=%lums", preparedTextPage, sdLoadMs, millis() - start);
   return true;
 }
 #endif
@@ -714,6 +716,14 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
   pendingLookupSelection = {};
   if (!section || !epub || section->currentPage < 0 || section->currentPage >= section->pageCount) return;
 
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+  // Selection can add or remove a clipping, including one on the next page.
+  {
+    RenderLock lock;
+    preparedTextReady = false;
+    preparedTextAttempted = true;
+  }
+#endif
   const int pageNumber = section->currentPage;
   const uint16_t pageCount = section->pageCount;
   const uint16_t spineIndex = static_cast<uint16_t>(currentSpineIndex);
@@ -912,6 +922,14 @@ void EpubReaderActivity::openClippings() {
     LOG_ERR("CLIP", "OOM: clipping list");
     return;
   }
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+  // The list can delete a clipping before returning to the reader.
+  {
+    RenderLock lock;
+    preparedTextReady = false;
+    preparedTextAttempted = true;
+  }
+#endif
   startActivityForResult(std::move(list), [this](const ActivityResult& result) {
     if (!result.isCancelled) {
       if (const auto* progress = std::get_if<ProgressChangeResult>(&result.data)) {
@@ -2293,7 +2311,13 @@ void EpubReaderActivity::renderBook() {
   updateBookmarkFlag();
 
   {
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+    const auto sdLoadStart = millis();
+#endif
     auto p = section->loadPage(section->currentPage);
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+    LOG_INF("ERS", "Page %d SD load: %lums", section->currentPage, millis() - sdLoadStart);
+#endif
     if (!p) {
       LOG_ERR("ERS", "Failed to load page from SD - clearing section cache");
       automaticPageTurnActive = false;
@@ -2324,7 +2348,11 @@ void EpubReaderActivity::renderBook() {
 
     const auto start = millis();
     renderContents(std::move(p), orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft);
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
+    LOG_INF("ERS", "Page %d render: %lums", section->currentPage, millis() - start);
+#else
     LOG_DBG("ERS", "Rendered page in %dms", millis() - start);
+#endif
     lastRenderCompleteMs = millis();
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
     preparedTextSpine = currentSpineIndex;
@@ -2483,7 +2511,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
       preparedTextLayout == readerRenderSpecSignature(currentSpec) &&
       SETTINGS.textAntiAliasing && renderer.getRenderMode() == GfxRenderer::BW && !renderer.grayPlanesAreAbsolute() &&
       !renderer.isGrayFrame() && !display.isInverted() && !automaticPageTurnActive && overlay == Overlay::None &&
-      !CLIPPINGS.hasClippings() && !searchHighlight && !footnoteDepth && !page->elements.empty() &&
+      !searchHighlight && !footnoteDepth && !page->elements.empty() &&
       std::all_of(page->elements.begin(), page->elements.end(),
                   [](const auto& element) { return element && element->getTag() == TAG_PageLine; }) &&
       !forcedRefreshPending && pagesUntilFullRefresh > 1 && preparedGray.stripUploads &&
@@ -2565,7 +2593,9 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   const bool overlapRefresh = tiledGrayscale && grayscale.asyncBase && !pageHasImages;
   auto renderGrayscalePass = [&]() {
     // A4 gray planes replace the full page, including its clipping highlights.
-    if (BoardConfig::isEegoA4()) drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft);
+    if (BoardConfig::isEegoA4()) {
+      drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft, section->currentPage);
+    }
     if (absoluteImageGrayscale || needsTextGrayscale) {
       page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
     } else {
@@ -2584,7 +2614,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   }
 
   [[maybe_unused]] const bool drewClippingHighlights =
-      drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft);
+      drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft, section->currentPage);
   page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
   renderStatusBar();
   const auto tBwRender = millis();
@@ -2872,8 +2902,8 @@ int EpubReaderActivity::clippingAtPoint(const Page& page, const int x, const int
 }
 
 bool EpubReaderActivity::drawClippingHighlights(const Page& page, const int fontId, const int orientedMarginTop,
-                                                const int orientedMarginLeft) const {
-  if (!section || section->currentPage < 0 || section->currentPage >= section->pageCount) return false;
+                                                const int orientedMarginLeft, const int pageIndex) const {
+  if (!section || pageIndex < 0 || pageIndex >= section->pageCount) return false;
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
   const bool searchInChapter = searchHighlight && searchHighlight->spineIndex == currentSpineIndex;
 #else
@@ -2889,7 +2919,7 @@ bool EpubReaderActivity::drawClippingHighlights(const Page& page, const int font
 
   const auto started = millis();
   size_t highlightedWords = 0;
-  const uint16_t currentPage = static_cast<uint16_t>(section->currentPage);
+  const uint16_t currentPage = static_cast<uint16_t>(pageIndex);
   const uint32_t layoutSignature =
       readerRenderSpecSignature(SETTINGS.readerRenderSpec(buildViewportWidth, buildViewportHeight));
   const auto isHighlighted = [&](const uint16_t wordIndex, const TextBlock::SourceRange range) {

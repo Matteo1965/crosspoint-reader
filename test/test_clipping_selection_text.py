@@ -268,6 +268,7 @@ struct BoardConfig { static bool isEegoA4() { return false; } };
 unsigned long millis() { return 0; }
 struct Settings {
   int screenMargin = 0;
+  int verticalReaderMargin() const { return screenMargin; }
   int getReaderFontId() const { return 0; }
   ReaderRenderSpec readerRenderSpec(int width, int height) const {
     ReaderRenderSpec spec;
@@ -335,7 +336,7 @@ struct EpubReaderActivity {
   Section* section = &sectionData;
   int currentSpineIndex = 0, buildViewportWidth = 480, buildViewportHeight = 800;
   int clippingAtPoint(const Page&, int, int) const;
-  bool drawClippingHighlights(const Page&, int, int, int) const;
+  bool drawClippingHighlights(const Page&, int, int, int, int) const;
 };
 """ + word_font + word_rect + saved_hit + saved_draw + r"""
 int loadLine(ClipSelectionActivity& activity, const std::vector<std::string>& logical,
@@ -573,7 +574,7 @@ int main() {
     savedClippings.clipping.startOffset = 0;
     savedClippings.clipping.endOffset = 3;
     activity.renderer.fills.clear();
-    assert(reader.drawClippingHighlights(*activity.pages[0], 0, 0, 0));
+    assert(reader.drawClippingHighlights(*activity.pages[0], 0, 0, 0, 0));
     assert(activity.renderer.fills.size() == 1);
     const int width = activity.words[0].width;
     assert(activity.renderer.fills[0].width == width);
@@ -582,8 +583,19 @@ int main() {
     savedClippings.clipping.startOffset = 10;
     savedClippings.clipping.endOffset = 13;
     activity.renderer.fills.clear();
-    assert(!reader.drawClippingHighlights(*activity.pages[0], 0, 0, 0));
+    assert(!reader.drawClippingHighlights(*activity.pages[0], 0, 0, 0, 0));
     assert(activity.renderer.fills.empty());
+    // Page-local clipping ranges must match the speculative page, not the live one.
+    auto& clip = savedClippings.clipping;
+    clip.startOffset = clip.endOffset = UINT32_MAX;
+    clip.startPage = clip.endPage = 1;
+    clip.pageCount = 2;
+    clip.layoutSignature = readerRenderSpecSignature(SETTINGS.readerRenderSpec(480, 800));
+    reader.sectionData.pageCount = 2;
+    assert(!reader.drawClippingHighlights(*activity.pages[0], 0, 0, 0, 0));
+    assert(reader.drawClippingHighlights(*activity.pages[0], 0, 0, 0, 1));
+    assert(reader.sectionData.currentPage == 0);
+    assert(activity.renderer.fills.size() == 1);
   }
   for (const auto& logical : {std::vector<std::string>{"אחד", "alpha", "beta", "שני"},
                               std::vector<std::string>{"واحد", "alpha", "beta", "اثنان"}}) {
