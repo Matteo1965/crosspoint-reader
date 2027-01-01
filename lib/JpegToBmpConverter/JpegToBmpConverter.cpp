@@ -241,7 +241,7 @@ int bmpDrawCallback(JPEGDRAW* pDraw) {
 // Internal implementation with configurable target size and bit depth
 bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& bmpOut, int targetWidth,
                                                      int targetHeight, bool oneBit, bool crop, bool originalThresholds,
-                                                     bool gray8Requested) {
+                                                     bool gray8Requested, bool requireFullProgressive) {
   // 8-bit output is used only for the gray copies stored after covers and thumbnails, on gray-UI builds.
   const bool gray8 = CROSSPOINT_GRAY_UI && gray8Requested;
   LOG_DBG("JPG", "Converting JPEG to %s BMP (target: %dx%d)", oneBit ? "1-bit" : "2-bit", targetWidth, targetHeight);
@@ -274,6 +274,7 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
   // so callback coordinates and MCU buffering must use the reduced decode grid.
   auto fullPixels = progressiveDecode ? ProgressiveJpeg::decode(jpegFile, srcWidth, srcHeight) : ProgressiveJpeg::Pixels{};
   if (progressiveDecode && !fullPixels) {
+    if (requireFullProgressive) return false;
     jpeg->close();
     rc = jpeg->open("", bmpJpegOpen, bmpJpegClose, bmpJpegRead, bmpJpegSeek, bmpDrawCallback);
     if (rc != 1) return false;
@@ -408,6 +409,7 @@ bool JpegToBmpConverter::jpegFileToGray8BmpStream(HalFile& jpegFile, Print& bmpO
 
 // Convert to an 8-bit grayscale BMP of the same size and crop as the 1-bit thumbnail
 bool JpegToBmpConverter::jpegFileToGray8BmpStreamWithSize(HalFile& jpegFile, Print& bmpOut, int targetMaxWidth,
-                                                          int targetMaxHeight) {
-  return jpegFileToBmpStreamInternal(jpegFile, bmpOut, targetMaxWidth, targetMaxHeight, false, true, false, true);
+                                                          int targetMaxHeight, bool crop, bool requireFullProgressive) {
+  return jpegFileToBmpStreamInternal(jpegFile, bmpOut, targetMaxWidth, targetMaxHeight, false, crop, false, true,
+                                     requireFullProgressive);
 }

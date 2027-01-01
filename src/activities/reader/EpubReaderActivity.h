@@ -78,6 +78,10 @@ class EpubReaderActivity final : public ReaderActivity {
   bool pendingPercentJump = false;
   float pendingSpineProgress = 0.0f;
   bool pendingScreenshot = false;
+#if CROSSPOINT_GRAY_UI && FREEINK_DEVICE_METALIO_EINK4_PLUS
+  // Protected by RenderLock; retained while the toolbar temporarily covers the page.
+  bool nativeImagePageShown = false;
+#endif
   bool pendingSyncSaveError = false;
   uint8_t pageLoadRetryCount = 0;
   static constexpr uint8_t MAX_PAGE_LOAD_RETRIES = 3;

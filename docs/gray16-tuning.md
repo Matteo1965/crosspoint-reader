@@ -1,7 +1,7 @@
 # Tuning the 16 gray levels of a panel
 
-The gray UI (`CROSSPOINT_GRAY_UI`) shows every screen except book pages as a
-16-level image. How the panel reaches each level is a table of numbers that has
+The gray UI (`CROSSPOINT_GRAY_UI`) can show UI screens and supported still images as
+16-level images. Most book pages use the reader’s own path. How the panel reaches each level is a table of numbers that has
 to be measured on the glass. This page explains the table, the serial commands
 that change it on a running device, and how to run a tuning session.
 
@@ -22,7 +22,7 @@ own driver support in the SDK and its own session.
   real gray data: a book cover carries an 8-bit copy after its 2-bit pixels, and
   a picture of 8 or more bits per pixel is used as it is. Without either, the
   cover is drawn in four tones as before.
-- **Book pages** keep the reader's own four-tone path.
+- **Book pages** normally keep the reader's own four-tone path. A large standalone JPEG or PNG may use the native 16-level still-image path on the Plus when images are enabled and the reader is not showing night mode, automatic page turns or overlays. The first view creates an 8-bit cache, with at most one size retained per image; unsupported images and failures fall back to the ordinary reader rendering.
 
 ## What the table says
 

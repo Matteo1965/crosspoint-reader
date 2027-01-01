@@ -5,6 +5,13 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <Serialization.h>
+#if CROSSPOINT_GRAY_UI && FREEINK_DEVICE_METALIO_EINK4_PLUS
+#include <FsHelpers.h>
+#include <JpegToBmpConverter.h>
+#include <PngToBmpConverter.h>
+
+#include <optional>
+#endif
 
 #include <cstdlib>
 #include <cstring>
@@ -424,6 +431,72 @@ void ImageBlock::render(GfxRenderer& renderer, const int logicalX, const int log
   renderer.preserveImagePolarity(x, y, width, height);
   LOG_DBG("IMG", "Decode successful");
 }
+
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+bool ImageBlock::displayNativeGray(GfxRenderer& renderer, int x, int y) const {
+#if CROSSPOINT_GRAY_UI
+  if (!renderer.hasFrameBuffer() || renderer.getRenderMode() != GfxRenderer::BW ||
+      renderer.isGrayFrame() || !display.supportsGray16Image()) {
+    return false;
+  }
+  const bool jpeg = FsHelpers::hasJpgExtension(imagePath);
+  if (!jpeg && !FsHelpers::hasPngExtension(imagePath)) return false;
+  int w = width, h = height;
+  renderer.physicalRect(x, y, w, h);
+  const GfxRenderer::PhysicalScope physical(renderer);
+  if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > renderer.getScreenWidth() ||
+      y + h > renderer.getScreenHeight()) {
+    return false;
+  }
+
+  // The packed four-tone cache cannot provide the lost luminance.
+  if (!Storage.exists(imagePath.c_str()) &&
+      (srcPath.empty() || !extractFn || !extractFn(extractCtx, srcPath.c_str(), imagePath.c_str()))) {
+    return false;
+  }
+  const std::string path = imagePath + ".gray8-v1.bmp";
+  const auto showCached = [&]() -> std::optional<bool> {
+    HalFile file;
+    if (!Storage.openFileForRead("IMG", path, file)) return std::nullopt;
+    Bitmap bitmap(file);
+    if (bitmap.parseHeaders() != BmpReaderError::Ok || bitmap.getBpp() != 8 || bitmap.dataEnd() > file.size() ||
+        bitmap.getWidth() > w || bitmap.getHeight() > h || w - bitmap.getWidth() > 2 ||
+        h - bitmap.getHeight() > 2) {
+      return std::nullopt;
+    }
+    return renderer.displayGray16Bitmap(bitmap, x, y, w, h, 0, 0, true, false);
+  };
+  if (Storage.exists(path.c_str())) {
+    if (const auto shown = showCached()) return *shown;
+    // At most one gray cache per image, even across font and orientation changes.
+    if (!Storage.remove(path.c_str())) return false;
+  }
+
+  HalFile src;
+  HalFile dst;
+  if (!Storage.openFileForRead("IMG", imagePath, src)) return false;
+  const std::string temp = path + ".tmp";
+  if (!Storage.openFileForWrite("IMG", temp, dst)) {
+    Storage.remove(temp.c_str());
+    return false;
+  }
+  const bool converted =
+      jpeg ? JpegToBmpConverter::jpegFileToGray8BmpStreamWithSize(src, dst, w, h, false, true)
+           : PngToBmpConverter::pngFileToGray8BmpStreamWithSize(src, dst, w, h, false);
+  const bool closed = dst.close();
+  src.close();
+  if (!converted || !closed || !Storage.rename(temp.c_str(), path.c_str())) {
+    Storage.remove(temp.c_str());
+    return false;
+  }
+  if (const auto shown = showCached()) return *shown;
+  Storage.remove(path.c_str());
+  return false;
+#else
+  return false;
+#endif
+}
+#endif
 
 bool ImageBlock::serialize(HalFile& file) {
   serialization::writeString(file, imagePath);

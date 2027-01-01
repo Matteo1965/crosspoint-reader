@@ -759,9 +759,11 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
       if (clippingIndex >= 0) {
         const bool removed = CLIPPINGS.removeClippingAt(static_cast<size_t>(clippingIndex));
         if (!removed) LOG_ERR("CLIP", "Failed to delete highlighted clipping %d", clippingIndex);
-        clippingMessage = removed ? StrId::STR_CLIPPING_REMOVED : StrId::STR_CLIPPING_DELETE_FAILED;
-        showClippingMessage = true;
-        clippingMessageTime = millis();
+        showClippingMessage = !removed || !BoardConfig::isMetalioEInk4Plus();
+        if (showClippingMessage) {
+          clippingMessage = removed ? StrId::STR_CLIPPING_REMOVED : StrId::STR_CLIPPING_DELETE_FAILED;
+          clippingMessageTime = millis();
+        }
         requestUpdate();
         return;
       }
@@ -881,12 +883,14 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
     if (addResult == ClippingStore::AddResult::Added) {
       exported = ClippingsManager::saveClipping(bookTitle, author, chapterTitle, startPage + 1, clipping.text);
     }
-    clippingMessage = addResult == ClippingStore::AddResult::LimitReached ? StrId::STR_CLIPPING_LIMIT_REACHED
-                      : exported                                          ? StrId::STR_CLIPPING_SAVED
-                      : addResult == ClippingStore::AddResult::Added      ? StrId::STR_CLIPPING_EXPORT_FAILED
-                                                                          : StrId::STR_CLIPPING_FAILED;
-    showClippingMessage = true;
-    clippingMessageTime = millis();
+    showClippingMessage = !exported || !BoardConfig::isMetalioEInk4Plus();
+    if (showClippingMessage) {
+      clippingMessage = addResult == ClippingStore::AddResult::LimitReached ? StrId::STR_CLIPPING_LIMIT_REACHED
+                        : exported                                          ? StrId::STR_CLIPPING_SAVED
+                        : addResult == ClippingStore::AddResult::Added      ? StrId::STR_CLIPPING_EXPORT_FAILED
+                                                                            : StrId::STR_CLIPPING_FAILED;
+      clippingMessageTime = millis();
+    }
     requestUpdate();
   });
 }
@@ -2027,6 +2031,9 @@ bool EpubReaderActivity::skipLoopDelay() {
 }
 
 void EpubReaderActivity::renderBook() {
+#if CROSSPOINT_GRAY_UI && FREEINK_DEVICE_METALIO_EINK4_PLUS
+  if (overlay == Overlay::None) nativeImagePageShown = false;
+#endif
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS && defined(BOARD_HAS_PSRAM)
   struct PreparedTextRenderGuard {
     EpubReaderActivity& reader;
@@ -2437,6 +2444,10 @@ void EpubReaderActivity::renderBook() {
   if (pendingScreenshot) {
     pendingScreenshot = false;
     ScreenshotUtil::takeScreenshot(renderer);
+#if CROSSPOINT_GRAY_UI && FREEINK_DEVICE_METALIO_EINK4_PLUS
+    // The screenshot utility displays B/W feedback; restore native art afterwards.
+    if (nativeImagePageShown) requestUpdate();
+#endif
   }
 
   if (showNoFootnotesMessage) {
@@ -2675,6 +2686,33 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
   renderStatusBar();
   const auto tBwRender = millis();
+
+#if CROSSPOINT_GRAY_UI && FREEINK_DEVICE_METALIO_EINK4_PLUS
+  // Only a large, standalone image receives the slower native waveform.
+  // Keep the B/W backing frame for menus, screenshots and subsequent turns.
+  if (pageHasImages && page->elements.size() == 1 && page->elements.front()->getTag() == TAG_PageImage &&
+      !drewClippingHighlights && overlay == Overlay::None && !automaticPageTurnActive && !display.isInverted() &&
+      !searchHighlight && !showClippingMessage && !showBookmarkMessage && !showNoFootnotesMessage &&
+      !showDictionaryMessage && !showFontDamagedMessage && !pendingSyncSaveError) {
+    const auto& image = static_cast<const PageImage&>(*page->elements.front());
+    const auto& block = image.getImageBlock();
+    const int viewportWidth = renderer.getScreenWidth() - orientedMarginLeft - orientedMarginRight;
+    const int viewportHeight = renderer.getScreenHeight() - orientedMarginTop - orientedMarginBottom;
+    if (viewportWidth > 0 && viewportHeight > 0 &&
+        static_cast<int64_t>(block.getWidth()) * block.getHeight() * 2 >=
+            static_cast<int64_t>(viewportWidth) * viewportHeight &&
+        block.getWidth() > 0 && block.getHeight() > 0) {
+      ImageBlock::releaseRenderCache();
+      if (block.displayNativeGray(renderer, image.xPos + orientedMarginLeft, image.yPos + orientedMarginTop)) {
+        // The next page needs a clean transition from the native gray frame.
+        nativeImagePageShown = true;
+        pagesUntilFullRefresh = 1;
+        LOG_INF("ERS", "Native 16-level image page: %lums", millis() - t0);
+        return;
+      }
+    }
+  }
+#endif
 
   if (absoluteImageGrayscale) {
     const auto baseMode = cleanImageBasePending ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
@@ -3253,6 +3291,15 @@ void EpubReaderActivity::openOverlay(Overlay target) {
       // the chrome on it and push a second refresh.
       return;
     }
+#if CROSSPOINT_GRAY_UI && FREEINK_DEVICE_METALIO_EINK4_PLUS
+    if (previous == Overlay::None && nativeImagePageShown) {
+      // A native gray frame cannot be restored from its monochrome snapshot.
+      // Let the regular reader render establish the overlay's backing image.
+      pagesUntilFullRefresh = 1;
+      requestUpdate();
+      return;
+    }
+#endif
     if (previous == Overlay::None) {
       // Snapshot the clean page so stepping back from a panel to the toolbar
       // (and closing, where supported) can restore it without a re-render.
@@ -3280,6 +3327,18 @@ void EpubReaderActivity::closeOverlayToPage() {
   overlayPopup.dismiss();  // an option picker cannot outlive its panel
   toolbarUi.reset();       // ~1 KB of interaction table + props, only needed while open
   if (BoardConfig::isEegoA4()) pagesUntilFullRefresh = 1;
+#if CROSSPOINT_GRAY_UI && FREEINK_DEVICE_METALIO_EINK4_PLUS
+  {
+    RenderLock lock;
+    if (nativeImagePageShown) {
+      settleOverlayRefresh();
+      discardOverlayPage();
+      pagesUntilFullRefresh = 1;
+      requestUpdate();
+      return;
+    }
+  }
+#endif
   if (!xteinkClassPanel() && overlayPageStored) {
     RenderLock lock;  // the render task shares the framebuffer
     settleOverlayRefresh();

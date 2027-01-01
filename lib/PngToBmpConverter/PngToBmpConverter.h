@@ -15,5 +15,5 @@ class PngToBmpConverter {
   static bool pngFileToGray8BmpStream(HalFile& pngFile, Print& bmpOut, bool crop = true);
   static bool pngFileTo1BitBmpStreamWithSize(HalFile& pngFile, Print& bmpOut, int targetMaxWidth, int targetMaxHeight);
   // Convert to an 8-bit grayscale BMP with the 1-bit thumbnail's size and crop
-  static bool pngFileToGray8BmpStreamWithSize(HalFile& pngFile, Print& bmpOut, int targetMaxWidth, int targetMaxHeight);
+  static bool pngFileToGray8BmpStreamWithSize(HalFile& pngFile, Print& bmpOut, int targetMaxWidth, int targetMaxHeight, bool crop = true);
 };

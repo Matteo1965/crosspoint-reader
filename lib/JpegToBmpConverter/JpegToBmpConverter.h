@@ -8,7 +8,7 @@ class ZipFile;
 class JpegToBmpConverter {
   static bool jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& bmpOut, int targetWidth, int targetHeight,
                                           bool oneBit, bool crop = true, bool originalThresholds = false,
-                                          bool gray8 = false);
+                                          bool gray8 = false, bool requireFullProgressive = false);
 
  public:
   static bool jpegFileToBmpStream(HalFile& jpegFile, Print& bmpOut, bool crop = true, bool originalThresholds = false);
@@ -19,5 +19,5 @@ class JpegToBmpConverter {
                                               int targetMaxHeight);
   // Convert to an 8-bit grayscale BMP with the 1-bit thumbnail's size and crop
   static bool jpegFileToGray8BmpStreamWithSize(HalFile& jpegFile, Print& bmpOut, int targetMaxWidth,
-                                               int targetMaxHeight);
+                                               int targetMaxHeight, bool crop = true, bool requireFullProgressive = false);
 };

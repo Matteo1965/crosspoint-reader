@@ -310,7 +310,7 @@ Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **L
 - **Text Anti-Aliasing**: Whether to show smooth grey edges (anti-aliasing) on text in reading mode. Note this slows down page turns slightly.
 
 - **Images**: How embedded images (JPG/PNG/GIF) in EPUB files are shown. GIFs render only the first frame; interlaced GIFs are not supported.
-  - **Display** (default): images in gray levels. Pages with images take an extra grayscale refresh.
+  - **Display** (default): images in gray levels. Pages with images may take an extra grayscale refresh. On Metalio E-Ink4 Plus, a standalone JPEG or PNG covering at least half the reading area can use a native 16-level image refresh for smoother tones. Other pages and images that cannot use this path retain the ordinary four-tone rendering. The first display may take longer while the gray cache is created.
   - **Placeholder**: the image's alt text in place of the image.
   - **Suppress**: images are left out.
   - **Black & White**: images drawn as a black-and-white dot pattern. Pages with images turn like text pages, without the extra refresh.
@@ -776,7 +776,7 @@ Select **View Clippings** to browse saved excerpts for the current book. Press *
 
 Each book can store up to **1,024 clippings on ESP32-S3 devices** or **256 on ESP32-C3 devices**. These limits also apply to clippings downloaded through sync.
 
-The structured clipping store under `.crosspoint/clippings` keeps up to **4 KiB of UTF-8 text per clipping**. Longer selections must be shortened before saving. CrossPoint also appends up to **2,000 UTF-8 bytes** of each saved excerpt to `My Clippings.txt` in the root of the SD card, using Kindle-compatible formatting. If that export fails, the clipping remains saved and the message reports the export failure.
+The structured clipping store under `.crosspoint/clippings` keeps up to **4 KiB of UTF-8 text per clipping**. Longer selections must be shortened before saving. CrossPoint also appends up to **2,000 UTF-8 bytes** of each saved excerpt to `My Clippings.txt` in the root of the SD card, using Kindle-compatible formatting. If that export fails, the clipping remains saved and the message reports the export failure. On Metalio E-Ink4 Plus, the appearance or removal of the highlight confirms successful on-page clipping changes; there is no timed success popup. Error messages remain.
 
 Local book and folder moves carry clipping data with them. Deleting a local book removes its local clipping data; it does not delete already synced server copies or historical entries in `My Clippings.txt`. Deleting an individual clipping likewise leaves the text export untouched, but queues its server deletion for the next enabled manual sync. `My Clippings.txt` is an independent append-only export, not the source used to restore or sync highlights.
 

@@ -508,6 +508,6 @@ bool PngToBmpConverter::pngFileToGray8BmpStream(HalFile& pngFile, Print& bmpOut,
 
 // Convert to an 8-bit grayscale BMP of the same size and crop as the 1-bit thumbnail
 bool PngToBmpConverter::pngFileToGray8BmpStreamWithSize(HalFile& pngFile, Print& bmpOut, int targetMaxWidth,
-                                                        int targetMaxHeight) {
-  return pngFileToBmpStreamInternal(pngFile, bmpOut, targetMaxWidth, targetMaxHeight, false, true, false, true);
+                                                        int targetMaxHeight, bool crop) {
+  return pngFileToBmpStreamInternal(pngFile, bmpOut, targetMaxWidth, targetMaxHeight, false, crop, false, true);
 }

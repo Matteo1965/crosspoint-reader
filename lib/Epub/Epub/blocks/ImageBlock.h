@@ -14,6 +14,10 @@ class ImageBlock final : public Block {
   int16_t getWidth() const { return width; }
   int16_t getHeight() const { return height; }
 
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  bool displayNativeGray(GfxRenderer& renderer, int x, int y) const;
+#endif
+
   bool hasValidCache() const;
   bool needsDecode() const;
   void renderPlaceholder(GfxRenderer& renderer, int x, int y) const;
