@@ -366,7 +366,7 @@ void EpubReaderMenuActivity::buildScreen(UiScreen& screen) {
   props.rowHeight = 48;
   props.rowGap = 0;
   props.rowStyles = fui::defaultListRowStyles();
-  props.rowStyles.disabled.foreground = fui::Paint::solid(fui::Color::LightGray);
+  props.rowStyles.disabled.foreground = fui::Paint::solid(fui::Color::DarkGray);
   props.rowStyles.explicitlySet = true;
 #endif
 #if FREEINK_DEVICE_PICCO

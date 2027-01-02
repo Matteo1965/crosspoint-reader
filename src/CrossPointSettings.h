@@ -444,6 +444,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t libraryUseMetadata = 1;
   // Library Recent tab lists only opened books, without the by-arrival list below them (0 = off, 1 = on)
   uint8_t libraryRecentOpenedOnly = 0;
+  // Restrict the Library and Cover Grid to .epub files (0 = all supported formats).
+  uint8_t libraryEpubOnly = 0;
   // Remove a book from the Recent Books list when its End-of-Book screen is reached (0 = off, 1 = on)
   uint8_t removeReadBooksFromRecents = 0;
   // Move epub to /Read/ folder on SD card when finished (0 = disabled, 1 = enabled)

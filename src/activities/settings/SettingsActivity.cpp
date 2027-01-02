@@ -67,6 +67,7 @@ bool showOnDevice(const SettingInfo& setting) {
 SettingsSection sectionFor(const SettingInfo& setting) {
   if (setting.valuePtr == &CrossPointSettings::libraryUseMetadata ||
       setting.valuePtr == &CrossPointSettings::libraryRecentOpenedOnly ||
+      setting.valuePtr == &CrossPointSettings::libraryEpubOnly ||
       setting.valuePtr == &CrossPointSettings::removeReadBooksFromRecents ||
       setting.valuePtr == &CrossPointSettings::moveFinishedToReadFolder) {
     return SettingsSection::Library;

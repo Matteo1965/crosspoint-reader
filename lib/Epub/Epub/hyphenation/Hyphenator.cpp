@@ -225,6 +225,16 @@ static constexpr HungarianCompoundStemRule kHungarianCompoundStemRules[] = {
     {U"gyors", U"szolgálat"}, {U"okos", U"szemüveg"},    {U"nyolc", U"csillag"},
     {U"arc", U"csont"},       {U"szín", U"nyom"},        {U"tánc", U"csoport"},
     {U"rossz", U"indulat"},    {U"rossz", U"íz"},
+    // A real magán + ny boundary is not a doubled ny grapheme.
+    {U"magán", U"nyomoz"},     {U"magán", U"nyugdíj"},     {U"magán", U"nyelvtanár"},
+    // Compound boundaries that resemble compact doubled multigraphs.
+    {U"kis", U"számú"},        {U"kis", U"széri"},        {U"kis", U"színpad"},
+    {U"vas", U"szerkezet"},    {U"gáz", U"száml"},        {U"város", U"szél"},
+    {U"orosz", U"szótár"},     {U"egyes", U"szám"},       {U"többes", U"szám"},
+    {U"méz", U"zselé"},        {U"gáz", U"zsámoly"},      {U"tűz", U"zsonglőr"},
+    {U"pénz", U"zsák"},        {U"réz", U"zsindely"},
+    {U"jég", U"gyerty"},       {U"jég", U"gyárt"},        {U"lég", U"gyökér"},
+    {U"lég", U"gyöker"},       {U"cég", U"gyűl"},         {U"virág", U"gyűjt"},
     // Numeral compounds: n + ny is not a doubled ny grapheme.
     {U"tizen", U"nyolc"},     {U"harminc", U"nyolc"},   {U"negyven", U"nyolc"},
     {U"ötven", U"nyolc"},     {U"hatvan", U"nyolc"},    {U"hetven", U"nyolc"},

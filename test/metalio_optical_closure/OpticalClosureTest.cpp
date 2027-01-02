@@ -15,11 +15,14 @@ int main() {
   // Negative inset represents a true italic overhang, not a missing glyph.
   assert(missingInkPixels(600, 570, 30, -3) == 0);
   assert(missingInkPixels(600, 565, 30, -3) == 2);
-  static_assert(MAX_INK_CORRECTION_PX == 12);
+  static_assert(MAX_INK_CORRECTION_PX == 16);
   assert(missingInkPixels(600, 565, 30, 3) == 8);
   assert(missingInkPixels(600, 564, 30, 3) == 9);
   assert(missingInkPixels(600, 561, 30, 3) == 12);
-  assert(missingInkPixels(600, 560, 30, 3) == 0);
+  assert(missingInkPixels(600, 560, 30, 3) == 13);
+  assert(missingInkPixels(600, 557, 30, 3) == 16);
+  assert(missingInkPixels(600, 556, 30, 3) == 0);
+  assert(missingInkPixels(600, 553, 30, 3) == 0);
 
   // The added pixels always sum exactly to the correction, even with more gaps than pixels.
   for (int gaps = 1; gaps <= 16; ++gaps) {

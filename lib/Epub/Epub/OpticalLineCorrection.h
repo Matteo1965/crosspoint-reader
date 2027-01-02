@@ -1,9 +1,9 @@
 #pragma once
 #include <algorithm>
 #include <cstdint>
-// X4 HE post-layout optical ink closure, limited to at most 12 px.
+// X4 HE post-layout optical ink closure, limited to at most 16 px.
 namespace OpticalLineCorrection {
-constexpr int MAX_INK_CORRECTION_PX = 12;
+constexpr int MAX_INK_CORRECTION_PX = 16;
 // The low two style bits select the four font faces. Higher bits change the
 // painted geometry (decorations, superscript, ruby or small caps).
 constexpr bool isPlainFace(uint8_t style) { return style <= 3; }

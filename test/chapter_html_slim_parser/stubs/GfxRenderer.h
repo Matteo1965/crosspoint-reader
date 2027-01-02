@@ -4,6 +4,7 @@
 #include <GfxRenderer/FontVariantProvider.h>
 #include <Utf8.h>
 
+#include <array>
 #include <deque>
 #include <functional>
 #include <map>
@@ -61,6 +62,7 @@ class GfxRenderer {
   struct LaidOutText {
     const char* text;
     const char* display;
+    const char* spacingMask = nullptr;
   };
   struct TextDraw {
     int x;
@@ -82,6 +84,10 @@ class GfxRenderer {
                    BidiUtils::BidiBaseDir = BidiUtils::BidiBaseDir::AUTO) const {
     return getTextAdvanceX(font, text, style);
   }
+  mutable std::array<int, 4> clipRect{0, 0, 480, 800};
+  std::array<int, 4> getClipRect() const { return clipRect; }
+  void setClipRect(int x, int y, int width, int height) const { clipRect = {x, y, width, height}; }
+  const uint8_t* getGlyphBitmap(const GlyphBitmapSource&, const EpdGlyph*) const { return nullptr; }
   int getScreenWidth() const { return 480; }
   int getScreenHeight() const { return 800; }
   std::map<int, int> fontLineHeights;

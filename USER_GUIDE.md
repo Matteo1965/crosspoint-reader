@@ -134,7 +134,7 @@ The Library indexes up to 4,096 supported books on the SD card and shows their t
 - **Title** groups books by the first letter of the title. Up sorts A-Z and down sorts Z-A. Titles beginning with numbers or punctuation appear under `#`; letters from non-English scripts, including Hebrew, have their own groups.
 - **Author** groups books by author. Up sorts A-Z and down sorts Z-A.
 
-`My Clippings.txt` and `crash_report.txt` are not listed in the Library. They remain available in the file browser.
+`My Clippings.txt` and `crash_report.txt` are not listed in the Library. They remain available in the file browser. **Settings → Library → EPUB Only** hides non-EPUB files across all Library tabs, search results and the Cover Grid home. Switching it off restores the original view without rebuilding the index or changing the files.
 
 On a button-only device:
 
@@ -210,7 +210,7 @@ Books cannot be removed from your device through Calibre. Use the web interface 
 
 ### 3.6 Settings
 
-Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **Library**, and **Connectivity**. System contains language, keyboard layouts, hidden-file visibility, file-extension visibility, Clock (where available), firmware updates, and About. Library contains Use Book Metadata, Hide New Files in Recent, Clear Read Books from Recent List, Move Finished Books to Read Folder, and Refresh Library. Time to Sleep is under Display; Clear Reading Cache is under Reader. Connectivity contains Wi-Fi, Bluetooth Page Turner, CrossPoint Sync, OPDS, and the Plugins toggle. The options below describe these settings.
+Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **Library**, and **Connectivity**. System contains language, keyboard layouts, hidden-file visibility, file-extension visibility, Clock (where available), firmware updates, and About. Library contains Use Book Metadata, Hide New Files in Recent, EPUB Only, Clear Read Books from Recent List, Move Finished Books to Read Folder, and Refresh Library. Time to Sleep is under Display; Clear Reading Cache is under Reader. Connectivity contains Wi-Fi, Bluetooth Page Turner, CrossPoint Sync, OPDS, and the Plugins toggle. The options below describe these settings.
 
 #### 3.6.1 Display
 
@@ -284,7 +284,9 @@ Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **L
 
 - **Reader Paragraph Alignment**: Set the alignment of paragraphs; options are "Justified" (default), "Left", "Center", or "Right".
 
-- **Embedded Style**: Whether to use the EPUB file's embedded HTML and CSS stylisation and formatting; options are "ON" or "OFF".
+- **Embedded Style**: Whether to use the EPUB file's HTML and CSS formatting. Off uses the reader's layout, Partial retains selected publisher styles, and On uses full publisher CSS.
+
+- **Heading size and spacing**: Standard HTML headings and paragraphs with text matching their linked TOC entries are treated as headings. Heading size can be Original or a percentage of the reader font size. Custom spacing before and after headings applies with embedded styling Off or Partial, including an explicit chapter start; automatic pagination may suppress the before gap when moving a heading to keep it with the following text. TOC matching makes an extra scan during uncached section layout, which can delay the initial page of a large XHTML file; cached page turns do not repeat it.
 
 - **Publisher Fonts**: On devices with external RAM, open **Text Settings → Style** to choose how fonts embedded in an EPUB are used. **Embedded Style** must be on, and the book must contain supported font files.
   - **Off**: Use your selected reading font instead of the book's embedded fonts.

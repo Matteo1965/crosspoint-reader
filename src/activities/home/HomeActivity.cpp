@@ -69,6 +69,9 @@ void HomeActivity::loadRecentBooks(int maxBooks) {
       break;
     }
 
+    // Filter the grid before counting slots; other home themes keep their current behavior.
+    if (coverGridUi && SETTINGS.libraryEpubOnly && !FsHelpers::hasEpubExtension(book.path)) continue;
+
     // Skip if file no longer exists
     if (RecentBooksStore::isMissing(book)) {
       continue;
@@ -107,6 +110,7 @@ void HomeActivity::fillCoverGridFromLibrary() {
     if (!index.readRecord(index.ordinalForRow(library::SortOrder::RecentDesc, row), record) ||
         !index.readPath(record, book.path))
       continue;
+    if (SETTINGS.libraryEpubOnly && !FsHelpers::hasEpubExtension(book.path)) continue;
     if (std::any_of(recentBooks.begin(), recentBooks.end(),
                     [&](const RecentBook& existing) { return existing.path == book.path; }) ||
         RecentBooksStore::isMissing(book))

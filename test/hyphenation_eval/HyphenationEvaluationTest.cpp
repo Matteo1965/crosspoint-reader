@@ -290,6 +290,78 @@ TEST(HungarianHyphenation, NumeralCompoundNyBoundary) {
   }));
 }
 
+TEST(HungarianHyphenation, MaganCompoundNyBoundary) {
+  using Replacement = Hyphenator::Replacement;
+  const size_t split = std::string("magán").size();
+  for (const auto* word : {"magánnyomozó", "Magánnyomozó", "MAGÁNNYOMOZÓ", "magánnyomozónak",
+                           "magánnyomozóval", "magánnyomozók", "magánnyomozás", "magánnyomozással",
+                           "magánnyugdíj", "Magánnyugdíj", "MAGÁNNYUGDÍJ", "magánnyugdíjat",
+                           "magánnyugdíjpénztár", "magánnyugdíjpénztári",
+                           "magánnyelvtanár", "Magánnyelvtanár", "MAGÁNNYELVTANÁR",
+                           "magánnyelvtanárok", "magánnyelvtanárnak", "magánnyelvtanárral"}) {
+    const auto breaks = Hyphenator::breakOffsetsForLanguageExtended(word, false, "hu");
+    EXPECT_TRUE(std::any_of(breaks.begin(), breaks.end(), [split](const auto& b) {
+      return b.byteOffset == split && b.replacement == Replacement::None && b.requiresInsertedHyphen;
+    })) << word;
+    EXPECT_FALSE(std::any_of(breaks.begin(), breaks.end(), [split](const auto& b) {
+      return b.byteOffset == split && b.replacement != Replacement::None;
+    })) << word;
+  }
+  for (const auto* word : {"mennyi", "könnyű", "annyi"}) {
+    const size_t geminateSplit = std::string(word).find("nny") + 1;
+    const auto breaks = Hyphenator::breakOffsetsForLanguageExtended(word, false, "hu");
+    EXPECT_TRUE(std::any_of(breaks.begin(), breaks.end(), [geminateSplit](const auto& b) {
+      return b.byteOffset == geminateSplit && b.replacement == Replacement::AppendY;
+    })) << word;
+  }
+}
+
+TEST(HungarianHyphenation, AdditionalCompoundMultigraphBoundaries) {
+  using Replacement = Hyphenator::Replacement;
+  struct Case { const char* word; const char* left; };
+  const Case cases[] = {
+      {"kisszék", "kis"}, {"kisszámú", "kis"}, {"kisszériás", "kis"},
+      {"kisszínpad", "kis"}, {"hússzelet", "hús"}, {"vasszerkezet", "vas"},
+      {"gázszámla", "gáz"}, {"gázszámlát", "gáz"}, {"városszéli", "város"},
+      {"oroszszótár", "orosz"}, {"egyesszám", "egyes"}, {"többesszám", "többes"},
+      {"mézzselé", "méz"}, {"gázzsámoly", "gáz"}, {"tűzzsonglőr", "tűz"},
+      {"pénzzsák", "pénz"}, {"rézzsindely", "réz"},
+      {"jéggyertya", "jég"}, {"jéggyártás", "jég"}, {"léggyökér", "lég"},
+      {"léggyökerek", "lég"}, {"céggyűlés", "cég"}, {"virággyűjtés", "virág"},
+      {"meggyőz", "meg"}, {"meggyullad", "meg"},
+      {"Kisszínpad", "Kis"}, {"MÉZZSELÉ", "MÉZ"}, {"JÉGGYÁRTÁS", "JÉG"},
+      {"vasszerkezetek", "vas"}, {"pénzzsákok", "pénz"}, {"céggyűlésen", "cég"},
+  };
+  for (const auto& tc : cases) {
+    const auto breaks = Hyphenator::breakOffsetsForLanguageExtended(tc.word, false, "hu");
+    const size_t split = std::string(tc.left).size();
+    EXPECT_TRUE(std::any_of(breaks.begin(), breaks.end(), [split](const auto& b) {
+      return b.byteOffset == split && b.replacement == Replacement::None && b.requiresInsertedHyphen;
+    })) << tc.word;
+    EXPECT_FALSE(std::any_of(breaks.begin(), breaks.end(), [split](const auto& b) {
+      return b.byteOffset == split && b.replacement != Replacement::None;
+    })) << tc.word;
+  }
+  // The compact spelling retains its normal reconstruction (orosz-szótár).
+  const auto compact = Hyphenator::breakOffsetsForLanguageExtended("orosszótár", false, "hu");
+  EXPECT_TRUE(std::any_of(compact.begin(), compact.end(), [](const auto& b) {
+    return b.byteOffset == 4 && b.replacement == Replacement::AppendZ && b.requiresInsertedHyphen;
+  }));
+  struct GeminateCase { const char* word; const char* compact; Replacement replacement; };
+  const GeminateCase genuine[] = {
+      {"hosszú", "ssz", Replacement::AppendZ}, {"asszony", "ssz", Replacement::AppendZ},
+      {"meggyes", "ggy", Replacement::AppendY}, {"mennyi", "nny", Replacement::AppendY},
+      {"rizzsel", "zzs", Replacement::AppendS}, {"rúzzsal", "zzs", Replacement::AppendS},
+  };
+  for (const auto& tc : genuine) {
+    const auto split = std::string(tc.word).find(tc.compact) + 1;
+    const auto breaks = Hyphenator::breakOffsetsForLanguageExtended(tc.word, false, "hu");
+    EXPECT_TRUE(std::any_of(breaks.begin(), breaks.end(), [&](const auto& b) {
+      return b.byteOffset == split && b.replacement == tc.replacement;
+    })) << tc.word;
+  }
+}
+
 TEST(HungarianHyphenation, OnlyEnglishAndHungarianRegistered) {
   EXPECT_EQ(getLanguageEntries().size, 2u);
   EXPECT_NE(getLanguageHyphenatorForPrimaryTag("en"), nullptr);

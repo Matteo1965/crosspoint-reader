@@ -711,7 +711,8 @@ void ChapterHtmlSlimParser::layoutCurrentBlock(const bool includeLastLine) {
     if (!embeddedStyle && style.keepWithNext && !headingBeforeApplied) {
       // Only a heading that actually emits a line gets the custom gap.
       headingBeforeApplied = true;
-      if (currentPage && !currentPage->elements.empty()) {
+      // Honor an explicit gap at a chapter start; ordinary page carries may discard it.
+      if (currentPage) {
         const int bodyLineHeight = renderer.getLineHeight(fontId, lineCompression);
         currentPageNextY += headingSpacing::topGap(bodyLineHeight, false, headingSpacingBeforePercent);
       }
@@ -1608,7 +1609,9 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     }
   }
 
-  const bool headingTag = matches(name, HEADER_TAGS, std::size(HEADER_TAGS));
+  const bool headingTag = matches(name, HEADER_TAGS, std::size(HEADER_TAGS)) ||
+                          (strcmp(name, "p") == 0 && self->xmlParser_ && self->tocHeadingMatches &&
+                           self->tocHeadingMatches->contains(XML_GetCurrentByteIndex(self->xmlParser_)));
   if (self->partialStyle) {
     cssStyle = selectiveStyle(cssStyle, headingTag, static_cast<CssTextAlign>(self->paragraphAlignment));
   }
@@ -2285,7 +2288,7 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     return;
   }
 
-  if (matches(name, HEADER_TAGS, std::size(HEADER_TAGS))) {
+  if (headingTag) {
     // Text running straight into a block ("text<h3>…") is still in the part-word
     // buffer; flush it into the block it belongs to before that block is replaced.
     if (self->partWordBufferIndex > 0) {
@@ -3098,11 +3101,57 @@ bool ChapterHtmlSlimParser::detectBodyFont() {
   return true;
 }
 
+bool ChapterHtmlSlimParser::detectTocHeadings() {
+  if (!tocHeadingProbe || tocHeadingProbe->empty()) {
+    tocHeadingProbe.reset();
+    return true;
+  }
+  tocHeadingProbe->attach(xmlParser_, tocAnchors);
+  bool scanOk = true;
+  size_t bytesSinceYield = 0;
+  while (parseFile_.available() > 0 && !tocHeadingProbe->done()) {
+    void* buffer = XML_GetBuffer(xmlParser_, PARSE_BUFFER_SIZE);
+    if (!buffer) {
+      scanOk = false;
+      break;
+    }
+    const int length = parseFile_.read(buffer, PARSE_BUFFER_SIZE);
+    if (length <= 0) {
+      scanOk = false;
+      break;
+    }
+    if (XML_ParseBuffer(xmlParser_, length, parseFile_.available() == 0) == XML_STATUS_ERROR) {
+      // The layout pass handles tolerated trailing data, but do not cache
+      // incomplete heading detection after an allocator failure.
+      if (XML_GetErrorCode(xmlParser_) == XML_ERROR_NO_MEMORY) scanOk = false;
+      break;
+    }
+    bytesSinceYield += static_cast<size_t>(length);
+    if (bytesSinceYield >= 8 * PARSE_BUFFER_SIZE) {
+      bytesSinceYield = 0;
+      delay(1);
+    }
+  }
+  if (scanOk && tocHeadingProbe->result().count != 0) {
+    tocHeadingMatches = makeUniqueNoThrow<TocHeadingProbe::Matches>(tocHeadingProbe->result());
+    scanOk = static_cast<bool>(tocHeadingMatches);
+  }
+  // Reuse the same reader and XML parser for layout; no additional file handle.
+  if (!XML_ParserReset(xmlParser_, nullptr) || !parseFile_.seek(0)) {
+    LOG_ERR("EHP", "Failed to rewind after TOC heading scan");
+    return false;
+  }
+  tocHeadingProbe.reset();
+  if (!scanOk) LOG_ERR("EHP", "TOC heading scan failed (memory or read error)");
+  return scanOk;
+}
+
 bool ChapterHtmlSlimParser::beginParse() {
   stopRequested = false;
   htmlEnded_ = false;
   bodyFontFamily = 0;
   bodyFontDetected = false;
+  tocHeadingMatches.reset();
   // Initialize block style stack with a root entry representing "no ancestor block elements".
   // The user's paragraph alignment is set as the default so child elements without explicit
   // text-align inherit it correctly through getCombinedBlockStyle.
@@ -3154,6 +3203,11 @@ bool ChapterHtmlSlimParser::beginParse() {
   }
 
   if (publisherFonts == PublisherFonts::Accents && embeddedStyle && cssParser && !detectBodyFont()) {
+    abortParse();
+    return false;
+  }
+
+  if (!detectTocHeadings()) {
     abortParse();
     return false;
   }

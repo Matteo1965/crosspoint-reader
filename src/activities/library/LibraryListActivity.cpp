@@ -2,6 +2,7 @@
 
 #include <BoardConfig.h>
 #include <FreeInkUIIcon.h>
+#include <FsHelpers.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
 #include <I18n.h>
@@ -111,7 +112,9 @@ void LibraryListActivity::onEnter() {
   if (index.isOpen() && index.dedupDegraded()) {
     LOG_ERR("LIB", "index was built without duplicate detection");
   }
+  epubMembership.reset();
   resolvePinned();
+  applyFilter();
 
   // Entered while Confirm was still held (typical when launched from the home
   // menu): ignore its release, or we would open whatever sits at row 0.
@@ -155,6 +158,7 @@ int LibraryListActivity::selectedEntry() const {
 // list the reader narrowed down on purpose, and the ascending toggle asks for
 // oldest-first, which pinned fresh reads would contradict.
 int LibraryListActivity::pinnedCount() const {
+  if (filterFailed) return 0;
   if (openedOnly()) return pinnedTotal;
   if (activeTabIndex != RECENT_TAB || !query.empty() || !isDescending(sortOrder)) return 0;
   return pinnedTotal;
@@ -171,17 +175,23 @@ const RecentBook* LibraryListActivity::storeBook(const int entry) const {
   const auto& books = RECENT_BOOKS.getBooks();
   const int count = std::min(static_cast<int>(books.size()), static_cast<int>(pinnedTotal));
   if (entry < 0 || entry >= count) return nullptr;
-  return &books[static_cast<size_t>(isDescending(sortOrder) ? entry : count - 1 - entry)];
+  const int slot = isDescending(sortOrder) ? entry : count - 1 - entry;
+  const size_t storeIndex = pinnedStoreIndices[slot];
+  return storeIndex < books.size() ? &books[storeIndex] : nullptr;
 }
 
 void LibraryListActivity::resolvePinned() {
   const auto& books = RECENT_BOOKS.getBooks();
-  pinnedTotal = static_cast<uint8_t>(std::min<size_t>(books.size(), RecentBooksStore::MAX_RECENT_BOOKS));
-  for (int i = 0; i < pinnedTotal; i++) pinnedAscRows[i] = 0xFFFF;
+  pinnedTotal = 0;
+  for (size_t i = 0; i < books.size() && i < RecentBooksStore::MAX_RECENT_BOOKS; i++) {
+    if (SETTINGS.libraryEpubOnly && !FsHelpers::hasEpubExtension(books[i].path)) continue;
+    pinnedStoreIndices[pinnedTotal] = static_cast<uint8_t>(i);
+    pinnedAscRows[pinnedTotal++] = 0xFFFF;
+  }
   if (pinnedTotal > 0 && index.isOpen()) {
     library::BookIdentity identities[RecentBooksStore::MAX_RECENT_BOOKS];
     for (int i = 0; i < pinnedTotal; i++) {
-      const std::string& path = books[static_cast<size_t>(i)].path;
+      const std::string& path = books[pinnedStoreIndices[i]].path;
       identities[i].pathHash = library::clixPathHash(path.data(), path.size());
       // Size is only a lookup prefilter; 0 (stat failed, e.g. the index handle
       // is the card's one open reader) falls back to hash-only matching.
@@ -354,9 +364,10 @@ void LibraryListActivity::promptRebuildIndex() {
 }
 
 void LibraryListActivity::resetAfterRebuild() {
-  // Sort positions, group starts, and pinned rows all point into the old order.
-  applyFilter();
+  // Sort positions, group starts, format bits, and pinned rows point into the old index.
+  epubMembership.reset();
   resolvePinned();
+  applyFilter();
   auto& nav = activeNav();
   const int count = listCount();
   if (count == 0) {
@@ -383,6 +394,7 @@ void LibraryListActivity::promptRemoveRecentBook(const std::string& path, const 
     if (reopenIndex && !index.open(library::libraryIndexPath())) LOG_ERR("LIB", "cannot reopen library index");
     if (!result.isCancelled && RECENT_BOOKS.removeByPath(path)) {
       resolvePinned();
+      applyFilter();
       closeRouting();
       auto& nav = activeNav();
       const int count = listCount();
@@ -499,9 +511,9 @@ void LibraryListActivity::selectTab(const int index, const bool toggleIfActive) 
   sortOrder = orderForTab(index, descendingTabs);
   // The filter and the overlap rows hold positions in the old order, so they
   // must be rebuilt.
-  applyFilter();
   activeTabIndex = index;
   refreshOverlap();
+  applyFilter();
   // Tab changes happen only while the bar owns focus. A tab's remembered row
   // must not pull focus back into the list after the switch.
   auto& nav = activeNav();
@@ -524,8 +536,9 @@ fui::TabIndicator LibraryListActivity::tabIndicator(const int index) const {
 }
 
 int LibraryListActivity::bookRowCount() const {
-  if (!query.empty()) return static_cast<int>(filteredCount);
+  if (filterFailed) return 0;
   if (openedOnly()) return pinnedTotal;
+  if (filterActive()) return pinnedCount() + static_cast<int>(filteredCount);
   // Pinned books already in the index are skipped below the pins, not doubled;
   // pinned books the index missed still show, so the difference stays split.
   const int pinned = pinnedCount();
@@ -539,9 +552,10 @@ int LibraryListActivity::listCount() const { return groupsCollapsed ? static_cas
 // With pins active, entries below pinnedCount() belong to the store and must
 // not reach this; the rest walk past the pinned books' own sort rows.
 int LibraryListActivity::rowFor(const int entry) const {
-  if (!query.empty()) {
-    if (entry < 0 || entry >= static_cast<int>(filteredCount) || !filtered) return 0;
-    return filtered[entry];
+  if (filterActive()) {
+    const int offset = entry - pinnedCount();
+    if (offset < 0 || offset >= static_cast<int>(filteredCount) || !filtered) return 0;
+    return filtered[offset];
   }
   const int pinned = pinnedCount();
   if (pinned == 0) return entry;
@@ -635,10 +649,31 @@ void LibraryListActivity::restoreExpandedList() {
   requestUpdate();
 }
 
-// One pass over the sort order, keeping what matches. No index, no cache: at the
-// 4096-book format cap this is 4096 comparisons of at most 96 bytes. The result
-// array is allocated once with the exact upper bound and fails back to an
-// explicit message rather than letting vector growth abort the firmware.
+bool LibraryListActivity::filterActive() const { return SETTINGS.libraryEpubOnly != 0 || !query.empty(); }
+
+bool LibraryListActivity::prepareEpubMembership() {
+  if (epubMembership) return true;
+  const uint16_t total = index.bookCount();
+  if (total == 0) return true;
+  const size_t bytes = (static_cast<size_t>(total) + 7) / 8;
+  auto bits = makeUniqueNoThrow<uint8_t[]>(bytes);
+  if (!bits) return false;
+  std::fill_n(bits.get(), bytes, 0);
+  std::string fileName;
+  for (uint16_t ordinal = 0; ordinal < total; ++ordinal) {
+    library::ClixRecord record{};
+    if (index.readRecord(ordinal, record) && index.readName(record, fileName) &&
+        FsHelpers::hasEpubExtension(fileName)) {
+      bits[ordinal / 8] |= static_cast<uint8_t>(1u << (ordinal % 8));
+    }
+    if (index.ioFailed()) return false;
+  }
+  epubMembership = std::move(bits);
+  return true;
+}
+
+// Reuse the search row map for format filtering (at most 8 KiB for 4096 books).
+// Build only when entering, changing sort/query, or refreshing the index.
 void LibraryListActivity::applyFilter() {
   groupsCollapsed = false;
   groupCount = 0;
@@ -648,11 +683,16 @@ void LibraryListActivity::applyFilter() {
   // The header shows the active query in place of the screen title, so the
   // reader can see what narrowed the list without reopening the keyboard.
   headerSearchTitle = query.empty() ? std::string() : "“" + query + "”";
-  if (query.empty()) return;
+  if (!filterActive() || openedOnly()) return;
 
   const std::string needle = library::fold(query);
   const int total = static_cast<int>(index.bookCount());
   if (total <= 0) return;
+  if (SETTINGS.libraryEpubOnly && !prepareEpubMembership()) {
+    LOG_ERR("LIB", "Cannot prepare EPUB format filter");
+    filterFailed = true;
+    return;
+  }
 
   auto matches = makeUniqueNoThrow<uint16_t[]>(static_cast<size_t>(total));
   if (!matches) {
@@ -662,11 +702,19 @@ void LibraryListActivity::applyFilter() {
   }
 
   uint16_t matchCount = 0;
+  const bool skipPins = pinnedCount() > 0;
   std::string author;
   for (int row = 0; row < total; row++) {
+    if (skipPins && std::binary_search(overlapRows, overlapRows + overlapCount, row)) continue;
     const uint16_t ordinal = index.ordinalForRow(sortOrder, static_cast<uint16_t>(row));
+    if (ordinal >= total) continue;
+    if (SETTINGS.libraryEpubOnly && !(epubMembership[ordinal / 8] & (1u << (ordinal % 8)))) continue;
+    if (query.empty()) {
+      matches[matchCount++] = static_cast<uint16_t>(row);
+      continue;
+    }
     library::ClixRecord record{};
-    if (ordinal == 0xFFFF || !index.readRecord(ordinal, record)) continue;
+    if (!index.readRecord(ordinal, record)) continue;
     if (library::matchesQuery(std::string_view(record.fold, record.foldLen), needle)) {
       matches[matchCount++] = static_cast<uint16_t>(row);
       continue;
@@ -679,6 +727,10 @@ void LibraryListActivity::applyFilter() {
     if (index.readAuthor(record, author) && library::matchesQuery(library::fold(author), needle)) {
       matches[matchCount++] = static_cast<uint16_t>(row);
     }
+  }
+  if (SETTINGS.libraryEpubOnly && index.ioFailed()) {
+    filterFailed = true;
+    return;
   }
   filtered = std::move(matches);
   filteredCount = matchCount;
@@ -1017,11 +1069,11 @@ void LibraryListActivity::buildScreen(UiScreen& screen) {
   if (bookRowCount() == 0) {
     const char* message = tr(STR_LIBRARY_NO_RESULTS);
     if (filterFailed) {
-      message = tr(STR_LIBRARY_SEARCH_UNAVAILABLE);
+      message = query.empty() ? tr(STR_LIBRARY_FILTER_UNAVAILABLE) : tr(STR_LIBRARY_SEARCH_UNAVAILABLE);
     } else if (openedOnly() && index.bookCount() > 0) {
       message = tr(STR_LIBRARY_NO_OPENED);
     } else if (query.empty()) {
-      message = tr(STR_LIBRARY_EMPTY);
+      message = SETTINGS.libraryEpubOnly ? tr(STR_LIBRARY_NO_EPUB) : tr(STR_LIBRARY_EMPTY);
     }
     screen.centeredText(message);
     return;

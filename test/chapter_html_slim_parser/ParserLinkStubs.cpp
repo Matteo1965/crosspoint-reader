@@ -16,6 +16,13 @@ bool isExplicitHyphen(uint32_t) { return false; }
 bool isSoftHyphen(uint32_t) { return false; }
 
 std::vector<Hyphenator::BreakInfo> Hyphenator::breakOffsets(const std::string&, bool) { return {}; }
+std::vector<Hyphenator::BreakInfo> Hyphenator::softHyphenBreakOffsets(const std::string&) { return {}; }
+
+// These layout fixtures use synthetic advances, not real glyph bitmaps.
+uint32_t EpdFontFamily::applyLigatures(uint32_t cp, const char*&, Style) const { return cp; }
+bool EpdFontFamily::hasCodepoint(uint32_t, Style) const { return false; }
+const EpdGlyph* EpdFontFamily::getGlyphMetrics(uint32_t, EpdGlyph&, Style, GlyphBitmapSource*) const { return nullptr; }
+
 
 ImageBlock::ImageBlock(const std::string& imagePath, const std::string& srcPath, int16_t width, int16_t height)
     : imagePath(imagePath), srcPath(srcPath), width(width), height(height) {}

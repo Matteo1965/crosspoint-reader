@@ -90,6 +90,22 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Hungarian Edition version 105
+
+Rebuilds section layouts to recognize paragraph headings whose text matches their
+TOC entry. An explicitly configured heading-before gap also applies at the
+chapter or other explicit page start. Automatic pagination may suppress a gap
+when moving a heading to keep it with the following text. The clipping layout
+signature changes; saved source offsets remain usable. The optical right-edge
+closure limit increases from 12 to 16 pixels; larger deficits remain uncorrected.
+
+### Hungarian Edition version 104
+
+Rebuilds completed and partial section caches for expanded Hungarian compound
+boundary exceptions, including n + ny, s + sz, z + zs, and g + gy. The clipping layout signature changes
+to invalidate obsolete page-local word indices; source-offset anchors remain
+usable.
+
 ### Hungarian Edition version 103
 
 Rebuilds completed and partial section caches for expanded Hungarian `meg` +

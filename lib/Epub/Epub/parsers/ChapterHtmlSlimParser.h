@@ -18,6 +18,7 @@
 #include "Epub/blocks/TextBlock.h"
 #include "Epub/css/CssParser.h"
 #include "Epub/css/CssStyle.h"
+#include "TocHeadingProbe.h"
 
 class Page;
 class GfxRenderer;
@@ -130,6 +131,7 @@ class ChapterHtmlSlimParser {
   uint32_t bodyFontFamily = 0;
   bool bodyFontDetected = false;
   bool detectBodyFont();
+  bool detectTocHeadings();
   bool pendingPageBreak = false;  // set when a page-break-after element closes
 
   // Initial letter captured from a ::first-letter block or a leading float/initial-letter span,
@@ -243,6 +245,8 @@ class ChapterHtmlSlimParser {
   void recordPendingAnchor(bool previousElement = false);
   std::string pendingAnchorId;          // deferred until after previous text block is flushed
   std::vector<std::string> tocAnchors;  // the list of anchors that are TOC chapter boundaries
+  std::unique_ptr<TocHeadingProbe> tocHeadingProbe;
+  std::unique_ptr<TocHeadingProbe::Matches> tocHeadingMatches;
   uint16_t xpathParagraphIndex = 0;
   uint16_t xpathListItemIndex = 0;
   // Canonical reading-position counter: zero-based Unicode codepoints in visible
@@ -378,6 +382,7 @@ class ChapterHtmlSlimParser {
   void setHeadingSpacingBeforePercent(uint8_t percent) { headingSpacingBeforePercent = percent; }
   void setHeadingSpacingPercent(uint8_t percent) { headingSpacingPercent = percent; }
   void setHeadingSizePercent(uint8_t percent) { headingSizePercent = percent; }
+  void setTocHeadingProbe(std::unique_ptr<TocHeadingProbe> probe) { tocHeadingProbe = std::move(probe); }
   void setSelectiveStyle(bool enabled) { partialStyle = enabled; }
   void setPublisherFonts(const PublisherFonts mode) { publisherFonts = mode; }
 

@@ -116,7 +116,9 @@ namespace {
 // v101: optional widow/orphan control.
 // v102: optical right-edge closure for mixed plain font faces.
 // v103: expand Hungarian meg + gy compound stem protection.
-constexpr uint8_t SECTION_FILE_VERSION = 103;
+// v104: expand Hungarian compound-boundary exceptions.
+// v105: recognize TOC-linked paragraph headings; optical closure up to 16 px.
+constexpr uint8_t SECTION_FILE_VERSION = 105;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
@@ -542,14 +544,28 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
 
   // Collect TOC anchors for this spine so the parser can insert page breaks at chapter boundaries
   std::vector<std::string> tocAnchors;
+  std::unique_ptr<TocHeadingProbe> headingProbe;
   const int startTocIndex = epub->getTocIndexForSpineIndex(spineIndex);
   if (startTocIndex >= 0) {
     for (int i = startTocIndex; i < epub->getTocItemsCount(); i++) {
       auto entry = epub->getTocItem(i);
       if (entry.spineIndex != spineIndex) break;
-      if (!entry.anchor.empty()) {
+      if (i == startTocIndex && (!spec.embeddedStyle || spec.headingSizePercent != 0)) {
+        headingProbe = makeUniqueNoThrow<TocHeadingProbe>();
+        if (!headingProbe) {
+          LOG_ERR("SCT", "OOM: TOC heading probe");
+          if (ctx->cssParser) ctx->cssParser->clear();
+          file.close();
+          Storage.remove(binTmpPath().c_str());
+          if (!reusedHtml) Storage.remove(tmpHtmlPath.c_str());
+          return false;
+        }
+      }
+      const int anchorIndex = entry.anchor.empty() ? -1 : static_cast<int>(tocAnchors.size());
+      if (anchorIndex >= 0) {
         tocAnchors.push_back(std::move(entry.anchor));
       }
+      if (headingProbe) headingProbe->add(std::move(entry.title), anchorIndex);
     }
   }
 
@@ -584,6 +600,7 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
   ctx->parser->setHeadingSpacingBeforePercent(spec.headingSpacingBeforePercent);
   ctx->parser->setHeadingSpacingPercent(spec.headingSpacingPercent);
   ctx->parser->setHeadingSizePercent(spec.headingSizePercent);
+  ctx->parser->setTocHeadingProbe(std::move(headingProbe));
   ctx->parser->setSelectiveStyle(spec.selectiveStyle);
   ctx->parser->setFixedDialogueSpacing(spec.fixedDialogueSpacing);
   ctx->parser->setWidowOrphanControl(spec.widowOrphanControl);

@@ -104,6 +104,8 @@ class LibraryListActivity final : public UiTabListActivity {
   static void backActionTrampoline(const freeink::ui::ActionEvent& event, void* user);
 
   // Data
+  bool filterActive() const;
+  bool prepareEpubMembership();
   void applyFilter();
   int bookRowCount() const;
   int rowFor(int entry) const;
@@ -153,13 +155,14 @@ class LibraryListActivity final : public UiTabListActivity {
   // order is discovery order rather than silently showing a wrong one.
   bool degraded = false;
 
-  // Rows surviving the current query, as positions in the active sort order.
-  // Empty query means no filtering and this owns no allocation, so the ordinary
-  // shelf pays nothing proportional to the library for the feature.
+  // Rows surviving the format filter and/or query, in active sort order.
+  // Excludes pinned rows when pins are shown. No allocation with both filters off.
   std::string query;
   // The active query, pre-quoted for the header: headerTitle() returns a
   // stable c_str the render task can hold across a build.
   std::string headerSearchTitle;
+  // One bit per index ordinal; reused by every sort and query until the index changes.
+  std::unique_ptr<uint8_t[]> epubMembership;
   std::unique_ptr<uint16_t[]> filtered;
   uint16_t filteredCount = 0;
   bool filterFailed = false;
@@ -185,6 +188,7 @@ class LibraryListActivity final : public UiTabListActivity {
   // Pinned overlay state: per store entry its RecentAsc row (0xFFFF when the
   // book is not in the index), and the current-direction rows to skip, sorted
   // ascending, so unpinned entries map to sort rows with a <=10-step walk.
+  uint8_t pinnedStoreIndices[RecentBooksStore::MAX_RECENT_BOOKS] = {};
   uint16_t pinnedAscRows[RecentBooksStore::MAX_RECENT_BOOKS] = {};
   uint16_t overlapRows[RecentBooksStore::MAX_RECENT_BOOKS] = {};
   uint8_t pinnedTotal = 0;
